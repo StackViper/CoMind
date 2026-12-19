@@ -203,6 +203,15 @@ async fn two_developers_share_and_retrieve_over_mcp(pool: PgPool) {
         .unwrap();
     assert_eq!(hints["matches"].as_array().unwrap().len(), 1);
 
+    // Members cannot remove teammates.
+    let res = http
+        .delete(format!("{base}/api/v1/members/alice"))
+        .bearer_auth(bob.token.as_ref().unwrap())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 403);
+
     // Logout revokes the token.
     let res = http
         .delete(format!("{base}/api/v1/agents/current"))
@@ -218,6 +227,22 @@ async fn two_developers_share_and_retrieve_over_mcp(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(res.status(), 401);
+
+    // The owner removes Bob from the team ("@handle" and ?team= accepted).
+    let res = http
+        .delete(format!("{base}/api/v1/members/@bob?team=acme"))
+        .bearer_auth(alice.token.as_ref().unwrap())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 204);
+    let res = http
+        .delete(format!("{base}/api/v1/members/bob"))
+        .bearer_auth(alice.token.as_ref().unwrap())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 404);
 }
 
 #[sqlx::test(migrations = false)]

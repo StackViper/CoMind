@@ -61,6 +61,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/me", get(api::me))
         .route("/api/v1/agents/current", delete(api::revoke_agent))
         .route("/api/v1/invites", post(api::create_invite))
+        .route("/api/v1/members/{handle}", delete(api::remove_member))
         .route(
             "/api/v1/projects",
             get(api::list_projects).post(api::create_project),

@@ -470,3 +470,64 @@ async fn delete_and_audit_trail(pool: PgPool) {
         .unwrap();
     assert_eq!(leaked.0, 0, "audit log must not store raw questions");
 }
+
+#[sqlx::test(migrations = false)]
+async fn removing_members_explains_who_may_remove_whom(pool: PgPool) {
+    let state = common::state(pool).await;
+    let (alice, code) = common::create_team(&state, "Acme", "Alice", "api").await;
+    let bob = common::join(&state, &code, "Bob").await;
+    let admin_code = common::invite(&state, &alice.principal, &["api"], "admin").await;
+    let carol = common::join(&state, &admin_code, "Carol").await;
+    common::join(&state, &admin_code, "Dave").await; // second admin, @dave
+
+    let err = |r: Result<(), AppError>| r.expect_err("should be refused").to_string();
+    assert_eq!(
+        err(teams::remove_member(&state, &bob.principal, None, "dave").await),
+        "only team owners and admins can remove teammates"
+    );
+    assert_eq!(
+        err(teams::remove_member(&state, &carol.principal, None, "alice").await),
+        "team owners cannot be removed"
+    );
+    assert_eq!(
+        err(teams::remove_member(&state, &carol.principal, None, "dave").await),
+        "only team owners can remove admins"
+    );
+    assert!(
+        err(teams::remove_member(&state, &carol.principal, None, "carol").await)
+            .contains("cannot remove yourself")
+    );
+    assert!(matches!(
+        teams::remove_member(&state, &carol.principal, None, "nobody").await,
+        Err(AppError::NotFound(_))
+    ));
+    assert!(matches!(
+        teams::remove_member(&state, &carol.principal, Some("other-team"), "bob").await,
+        Err(AppError::NotFound(_))
+    ));
+
+    // Admin removes a member; owner removes an admin. Both are audited.
+    teams::remove_member(&state, &carol.principal, Some("acme"), "@Bob")
+        .await
+        .unwrap();
+    teams::remove_member(&state, &alice.principal, None, "dave")
+        .await
+        .unwrap();
+    let (audited,): (i64,) = sqlx::query_as(
+        "select count(*)::bigint from comind.audit_logs where action = 'member.removed'",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!(audited, 2);
+    let listed = context::teammates(&state, &alice.principal, None)
+        .await
+        .unwrap();
+    let mut handles: Vec<_> = listed.teams[0]
+        .teammates
+        .iter()
+        .map(|t| t.handle.as_str())
+        .collect();
+    handles.sort();
+    assert_eq!(handles, ["alice", "carol"]);
+}

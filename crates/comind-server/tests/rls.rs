@@ -174,3 +174,107 @@ async fn migrations_are_idempotent(pool: PgPool) {
     let again = comind_server::db::migrate(&pool).await.unwrap();
     assert!(again.is_empty());
 }
+
+/// Raw-SQL removal of `user`'s team memberships, acting as `actor`; returns rows removed.
+async fn remove(pool: &PgPool, actor: Uuid, user: Uuid) -> u64 {
+    let mut tx = user_tx(pool, actor).await.unwrap();
+    let n = sqlx::query("delete from comind.team_members where user_id = $1")
+        .bind(user)
+        .execute(&mut *tx)
+        .await
+        .unwrap()
+        .rows_affected();
+    tx.commit().await.unwrap();
+    n
+}
+
+#[sqlx::test(migrations = false)]
+async fn member_removal_rules_and_access_cutoff(pool: PgPool) {
+    let state = common::state(pool.clone()).await;
+    let (alice, code) = common::create_team(&state, "Acme", "Alice", "api").await; // owner
+    let bob = common::join(&state, &code, "Bob").await; // member
+    let admin_code = common::invite(&state, &alice.principal, &["api"], "admin").await;
+    let carol = common::join(&state, &admin_code, "Carol").await; // admin
+    let dave = common::join(&state, &admin_code, "Dave").await; // admin
+    context::share(
+        &state,
+        &alice.principal,
+        common::share_input("acme/api", common::jwt_draft()),
+    )
+    .await
+    .unwrap();
+    let a = alice.principal.user_id;
+    let b = bob.principal.user_id;
+    let c = carol.principal.user_id;
+    let d = dave.principal.user_id;
+
+    // Members remove nobody; admins remove neither owners, other admins nor themselves.
+    assert_eq!(remove(&pool, b, c).await, 0);
+    assert_eq!(remove(&pool, c, a).await, 0);
+    assert_eq!(remove(&pool, c, d).await, 0);
+    assert_eq!(remove(&pool, c, c).await, 0);
+    assert_eq!(remove(&pool, a, a).await, 0);
+
+    // An admin removes a member: project access goes with it, and since Bob is in
+    // no other team, so does his token. The context stays with the team.
+    let entries = "select count(*)::bigint from comind.context_entries";
+    assert_eq!(count(&pool, b, entries).await, 1);
+    assert_eq!(remove(&pool, c, b).await, 1);
+    assert_eq!(count(&pool, b, entries).await, 0);
+    assert_eq!(count(&pool, a, entries).await, 1);
+    let (left,): (i64,) =
+        sqlx::query_as("select count(*)::bigint from comind.project_members where user_id = $1")
+            .bind(b)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(left, 0);
+    assert!(
+        comind_server::auth::authenticate(&state, &bob.token)
+            .await
+            .is_err(),
+        "token revoked once the user is in no team"
+    );
+
+    // A project_members row without team membership grants nothing.
+    sqlx::query(
+        "insert into comind.project_members (project_id, user_id) select id, $1 from comind.projects",
+    )
+    .bind(b)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(count(&pool, b, entries).await, 0);
+
+    // The owner removes an admin who also belongs to another team: access to Acme
+    // ends but the token keeps working for the other team.
+    let (_, other_code) = common::create_team(&state, "Other", "Olga", "web").await;
+    comind_server::services::teams::join_team(
+        &state,
+        comind_core::JoinTeamRequest {
+            code: other_code,
+            display_name: "Dave".into(),
+            email: None,
+            handle: None,
+            agent_name: "Dave-desktop".into(),
+            client_type: "claude-code".into(),
+        },
+        Some(dave.principal.clone()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(remove(&pool, a, d).await, 1);
+    assert_eq!(count(&pool, d, entries).await, 0);
+    assert!(
+        comind_server::auth::authenticate(&state, &dave.token)
+            .await
+            .is_ok()
+    );
+
+    // Deleting a user outright still cascades cleanly through the trigger.
+    sqlx::query("delete from comind.users where id = $1")
+        .bind(c)
+        .execute(&pool)
+        .await
+        .unwrap();
+}

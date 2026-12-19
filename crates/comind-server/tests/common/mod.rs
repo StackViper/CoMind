@@ -136,3 +136,21 @@ pub fn share_input(project: &str, draft: ContextDraft) -> ShareContextInput {
         entry: draft,
     }
 }
+
+/// An invite with the given role, granting the given projects.
+pub async fn invite(state: &AppState, admin: &Principal, projects: &[&str], role: &str) -> String {
+    teams::create_invite(
+        state,
+        admin,
+        CreateInviteRequest {
+            team: None,
+            projects: projects.iter().map(|p| p.to_string()).collect(),
+            role: role.into(),
+            max_uses: 5,
+            expires_in_hours: 24,
+        },
+    )
+    .await
+    .expect("invite")
+    .code
+}

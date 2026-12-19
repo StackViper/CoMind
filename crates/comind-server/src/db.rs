@@ -12,10 +12,16 @@ pub type Tx = Transaction<'static, Postgres>;
 
 /// Embedded migrations, applied in order. Tracked in `comind.schema_migrations`
 /// (not `public`, so nothing leaks through the Supabase Data API).
-const MIGRATIONS: &[(&str, &str)] = &[(
-    "0001_init",
-    include_str!("../../../migrations/0001_init.sql"),
-)];
+const MIGRATIONS: &[(&str, &str)] = &[
+    (
+        "0001_init",
+        include_str!("../../../migrations/0001_init.sql"),
+    ),
+    (
+        "0002_member_removal",
+        include_str!("../../../migrations/0002_member_removal.sql"),
+    ),
+];
 
 pub async fn connect(cfg: &Config) -> anyhow::Result<PgPool> {
     let mut opts: PgConnectOptions = cfg.database_url.parse()?;

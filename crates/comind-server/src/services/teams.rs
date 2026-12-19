@@ -583,3 +583,68 @@ pub async fn revoke_agent(state: &AppState, p: &Principal) -> AppResult<()> {
     tx.commit().await?;
     Ok(())
 }
+
+/// Removes a teammate: owners/admins remove members, only owners remove admins,
+/// owners cannot be removed and nobody removes themselves. The database (0002)
+/// enforces the same rules, drops the person's project memberships in the team
+/// and, if they are in no other team, revokes their agent tokens.
+pub async fn remove_member(
+    state: &AppState,
+    p: &Principal,
+    team: Option<&str>,
+    handle: &str,
+) -> AppResult<()> {
+    let handle = handle.trim().trim_start_matches('@').to_lowercase();
+    let mut tx = user_tx(&state.pool, p.user_id).await?;
+    let team = resolve_team(&mut tx, p.user_id, team).await?;
+    let target: Option<(Uuid, String)> = sqlx::query_as(
+        "select user_id, role from comind.team_members where team_id = $1 and handle = $2",
+    )
+    .bind(team.id)
+    .bind(&handle)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (user_id, role) = target
+        .ok_or_else(|| AppError::NotFound(format!("no member @{handle} in team {}", team.slug)))?;
+    if user_id == p.user_id {
+        return Err(AppError::bad_request("you cannot remove yourself"));
+    }
+    let allowed = match role.as_str() {
+        "member" => matches!(team.role.as_str(), "owner" | "admin"),
+        "admin" => team.role == "owner",
+        _ => false,
+    };
+    if !allowed {
+        return Err(AppError::Forbidden(
+            match (role.as_str(), team.role.as_str()) {
+                ("owner", _) => "team owners cannot be removed",
+                (_, "member") => "only team owners and admins can remove teammates",
+                _ => "only team owners can remove admins",
+            }
+            .into(),
+        ));
+    }
+    let removed =
+        sqlx::query("delete from comind.team_members where team_id = $1 and user_id = $2")
+            .bind(team.id)
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+    if removed == 0 {
+        return Err(AppError::Forbidden("you cannot remove this member".into()));
+    }
+    audit(
+        &mut tx,
+        Some(team.id),
+        Some(p.user_id),
+        Some(p.agent_id),
+        "member.removed",
+        Some("user"),
+        Some(user_id),
+        json!({ "handle": handle, "role": role }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}

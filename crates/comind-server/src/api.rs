@@ -94,6 +94,22 @@ pub async fn revoke_agent(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+pub struct TeamQuery {
+    team: Option<String>,
+}
+
+/// `DELETE /api/v1/members/{handle}?team=<slug>`: remove a teammate (owners/admins).
+pub async fn remove_member(
+    State(state): State<AppState>,
+    Extension(p): Extension<Principal>,
+    Path(handle): Path<String>,
+    Query(q): Query<TeamQuery>,
+) -> AppResult<StatusCode> {
+    teams::remove_member(&state, &p, q.team.as_deref(), &handle).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn create_invite(
     State(state): State<AppState>,
     Extension(p): Extension<Principal>,
