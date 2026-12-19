@@ -12,7 +12,7 @@ use comind_core::{DigestResult, HintsResult, ProjectsResponse};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::api::{Api, q};
+use crate::api::{Api, ApiError, q};
 use crate::config::{self, AutoShare, LocalConfig};
 use crate::credentials;
 use crate::project::{self, Resolved};
@@ -151,6 +151,12 @@ async fn session_start(input: &HookInput) -> Result<(), String> {
                 "SessionStart",
                 "CoMind: the team server is unreachable right now, so shared team context is unavailable this session. \
                  Work normally; do not retry CoMind tools repeatedly.",
+            ),
+            Err(ApiError::Http { status: 401, .. }) => emit_context(
+                "SessionStart",
+                "CoMind: this machine's team access is no longer valid (logged out, or removed from the team), \
+                 so shared team context is unavailable. Do not call CoMind tools; if the user wants access back, \
+                 they can re-join with /comind:join <invite-link> <name>.",
             ),
             Err(e) => {
                 emit_context(

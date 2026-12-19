@@ -382,6 +382,19 @@ async fn jwt_acceptance_scenario(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(leaks, 0);
+
+    // --- Offboarding: the owner removes Bob; his machine loses access at once ----------
+    let out = alice.run(&["remove-member", "@bob"]).await;
+    assert!(out.contains("Removed @bob"), "{out}");
+    let b = bob.bridge().await;
+    let (res, text) = call(&b, "ask_teammate", json!({"question": "jwt auth"})).await;
+    assert_eq!(res.is_error, Some(true), "{text}");
+    b.cancel().await.unwrap();
+    let (out, _) = bob
+        .hook("session-start", bob.payload(json!({"source": "startup"})))
+        .await;
+    assert!(out.status.success());
+    assert!(stdout(&out).contains("no longer valid"), "{}", stdout(&out));
 }
 
 #[tokio::test]

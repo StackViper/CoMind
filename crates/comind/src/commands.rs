@@ -440,6 +440,21 @@ pub async fn project_add_member(project: &str, handle: &str, role: String) -> Re
     Ok(())
 }
 
+pub async fn remove_member(handle: &str, team: Option<String>) -> Result<()> {
+    let (_, api) = session()?;
+    let handle = handle.trim().trim_start_matches('@');
+    let mut path = format!("/api/v1/members/{}", q(handle));
+    if let Some(t) = &team {
+        path.push_str(&format!("?team={}", q(t)));
+    }
+    api.delete(&path).await?;
+    println!(
+        "Removed @{handle}. Their access to the team's context ended; context they shared stays. \
+         If they are in no other team, their agent tokens were revoked."
+    );
+    Ok(())
+}
+
 pub async fn teammates(project: Option<String>) -> Result<()> {
     let (_, api) = session()?;
     let path = match project {

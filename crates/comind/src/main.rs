@@ -87,6 +87,14 @@ enum Cmd {
         #[arg(long, default_value = "member")]
         role: String,
     },
+    /// Remove a teammate (owners/admins), e.g. someone leaving or a lost machine.
+    /// Their access ends immediately; context they shared stays with the team.
+    RemoveMember {
+        /// Their handle, as shown by `comind teammates`.
+        handle: String,
+        #[arg(long)]
+        team: Option<String>,
+    },
     /// Manage projects.
     Project {
         #[command(subcommand)]
@@ -246,6 +254,7 @@ async fn main() {
             expires_hours,
             role,
         } => commands::invite(team, projects, max_uses, expires_hours, role).await,
+        Cmd::RemoveMember { handle, team } => commands::remove_member(&handle, team).await,
         Cmd::Project { command } => match command {
             ProjectCmd::List => commands::project_list().await,
             ProjectCmd::Create {
