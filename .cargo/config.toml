@@ -1,0 +1,3 @@
+# Local default for integration tests (docker-compose Postgres). Real deployments set DATABASE_URL explicitly.
+[env]
+DATABASE_URL = { value = "postgres://comind:comind@127.0.0.1:54329/comind", force = false }
