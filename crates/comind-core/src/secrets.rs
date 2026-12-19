@@ -42,11 +42,19 @@ struct Rule {
 }
 
 fn rule(kind: &'static str, pattern: &str) -> Rule {
-    Rule { kind, pattern: Regex::new(pattern).expect("valid secret pattern"), replace: None }
+    Rule {
+        kind,
+        pattern: Regex::new(pattern).expect("valid secret pattern"),
+        replace: None,
+    }
 }
 
 fn rule_with(kind: &'static str, pattern: &str, replace: Replacer) -> Rule {
-    Rule { kind, pattern: Regex::new(pattern).expect("valid secret pattern"), replace: Some(replace) }
+    Rule {
+        kind,
+        pattern: Regex::new(pattern).expect("valid secret pattern"),
+        replace: Some(replace),
+    }
 }
 
 // Values that are clearly placeholders, references or already-redacted text.
@@ -58,9 +66,11 @@ static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {
 });
 static DOTTED_REFERENCE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[a-z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)+$").unwrap());
-static CALL_REFERENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z_][A-Za-z0-9_.]*\(").unwrap());
+static CALL_REFERENCE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[A-Za-z_][A-Za-z0-9_.]*\(").unwrap());
 static ENV_STYLE_KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Z0-9_]+$").unwrap());
-static SECRET_LOOKING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[0-9!@#$%^&*+/=_-]").unwrap());
+static SECRET_LOOKING: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[0-9!@#$%^&*+/=_-]").unwrap());
 
 const SECRET_KEY_NAME: &str = r"[A-Za-z0-9_.-]*(?:secret|token|passw(?:or)?d|passwd|pwd|api[_-]?key|apikey|private[_-]?key|access[_-]?key|client[_-]?secret|auth[_-]?key|credentials?|session[_-]?key|signing[_-]?key|encryption[_-]?key)[A-Za-z0-9_.-]*";
 
@@ -84,16 +94,25 @@ fn replace_assignment(c: &Captures) -> Option<String> {
     let value = &c[6];
     let quote_close = c.get(7).map_or("", |m| m.as_str());
 
-    if PLACEHOLDER.is_match(value) || CALL_REFERENCE.is_match(value) || DOTTED_REFERENCE.is_match(value) {
+    if PLACEHOLDER.is_match(value)
+        || CALL_REFERENCE.is_match(value)
+        || DOTTED_REFERENCE.is_match(value)
+    {
         return None;
     }
     // Code/env-style assignments are redacted outright. Prose such as
     // "access tokens: expire after 15m" only counts when the value looks secret.
-    let code_like = !key_quote.is_empty() || !quote.is_empty() || sep.contains('=') || ENV_STYLE_KEY.is_match(key);
+    let code_like = !key_quote.is_empty()
+        || !quote.is_empty()
+        || sep.contains('=')
+        || ENV_STYLE_KEY.is_match(key);
     if !code_like && !(value.chars().count() >= 8 && SECRET_LOOKING.is_match(value)) {
         return None;
     }
-    Some(format!("{key_quote}{key}{key_quote_close}{sep}{quote}{}{quote_close}", tag("credential")))
+    Some(format!(
+        "{key_quote}{key}{key_quote_close}{sep}{quote}{}{quote_close}",
+        tag("credential")
+    ))
 }
 
 static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
@@ -104,20 +123,48 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
         ),
         rule("comind-token", r"\bcomind_pat_[A-Za-z0-9_-]{16,}"),
         rule("anthropic-key", r"\bsk-ant-[A-Za-z0-9_-]{20,}"),
-        rule("openai-key", r"\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}"),
-        rule("stripe-key", r"\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}"),
-        rule("github-token", r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})"),
+        rule(
+            "openai-key",
+            r"\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}",
+        ),
+        rule(
+            "stripe-key",
+            r"\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}",
+        ),
+        rule(
+            "github-token",
+            r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})",
+        ),
         rule("gitlab-token", r"\bglpat-[A-Za-z0-9_-]{20,}"),
         rule("slack-token", r"\bxox[abposr]-[A-Za-z0-9-]{10,}"),
-        rule("slack-webhook", r"https://hooks\.slack\.com/services/[A-Za-z0-9/_-]+"),
-        rule("aws-access-key", r"\b(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA|ANVA|AIPA)[0-9A-Z]{16}\b"),
+        rule(
+            "slack-webhook",
+            r"https://hooks\.slack\.com/services/[A-Za-z0-9/_-]+",
+        ),
+        rule(
+            "aws-access-key",
+            r"\b(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA|ANVA|AIPA)[0-9A-Z]{16}\b",
+        ),
         rule("google-api-key", r"\bAIza[0-9A-Za-z_-]{35}\b"),
         rule("npm-token", r"\bnpm_[A-Za-z0-9]{36}\b"),
-        rule("sendgrid-key", r"\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}"),
+        rule(
+            "sendgrid-key",
+            r"\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}",
+        ),
         rule("twilio-key", r"\bSK[0-9a-fA-F]{32}\b"),
-        rule("supabase-key", r"\bsb_(?:secret|publishable)_[A-Za-z0-9_-]{20,}"),
-        rule("jwt", r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
-        rule_with("bearer-token", r"\b(Bearer|Basic|Token)\s+([A-Za-z0-9._~+/=-]{20,})", replace_bearer),
+        rule(
+            "supabase-key",
+            r"\bsb_(?:secret|publishable)_[A-Za-z0-9_-]{20,}",
+        ),
+        rule(
+            "jwt",
+            r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
+        ),
+        rule_with(
+            "bearer-token",
+            r"\b(Bearer|Basic|Token)\s+([A-Za-z0-9._~+/=-]{20,})",
+            replace_bearer,
+        ),
         // scheme://user:password@host — keep the user and host, drop the password.
         rule_with(
             "url-credentials",
@@ -127,13 +174,16 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
         // KEY_SECRET=value, "apiKey": "value", password: value …
         rule_with(
             "credential-assignment",
-            &format!(r#"(?i)(["']?)\b({SECRET_KEY_NAME})(["']?)(\s*(?::=|=>|[:=])\s*)(["'`]?)([^\s"'`,;)}}\]]{{4,}})(["'`]?)"#),
+            &format!(
+                r#"(?i)(["']?)\b({SECRET_KEY_NAME})(["']?)(\s*(?::=|=>|[:=])\s*)(["'`]?)([^\s"'`,;)}}\]]{{4,}})(["'`]?)"#
+            ),
             replace_assignment,
         ),
     ]
 });
 
-static HIGH_ENTROPY_CANDIDATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z0-9_-]{32,}").unwrap());
+static HIGH_ENTROPY_CANDIDATE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[A-Za-z0-9_-]{32,}").unwrap());
 static HEX_ONLY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9a-fA-F]+$").unwrap());
 
 /// Shannon entropy in bits per character.
@@ -266,13 +316,34 @@ mod tests {
     #[test]
     fn redacts_known_credential_formats() {
         let cases = vec![
-            (fake(&["key ", "AKIA", "IOSFODNN7EXAMPLE", " here"]), "aws-access-key"),
-            (fake(&["token ", "ghp_", &"a".repeat(20), "B1c2D3e4F5g6H7i8J9k0"]), "github-token"),
-            (fake(&["use ", "xoxb-", "1234567890-abcdefghij"]), "slack-token"),
-            (fake(&["stripe ", "sk_", "live_", "4eC39HqLyjWDarjtT1zdp7dc"]), "stripe-key"),
-            (fake(&["ANTHROPIC ", "sk-ant-", "api03-", &"x".repeat(30)]), "anthropic-key"),
-            (fake(&["openai ", "sk-proj-", "Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8"]), "openai-key"),
-            (fake(&["maps ", "AIza", "SyD-9tSrke72PouQMnMX-a7eZSW0jkFMBWY"]), "google-api-key"),
+            (
+                fake(&["key ", "AKIA", "IOSFODNN7EXAMPLE", " here"]),
+                "aws-access-key",
+            ),
+            (
+                fake(&["token ", "ghp_", &"a".repeat(20), "B1c2D3e4F5g6H7i8J9k0"]),
+                "github-token",
+            ),
+            (
+                fake(&["use ", "xoxb-", "1234567890-abcdefghij"]),
+                "slack-token",
+            ),
+            (
+                fake(&["stripe ", "sk_", "live_", "4eC39HqLyjWDarjtT1zdp7dc"]),
+                "stripe-key",
+            ),
+            (
+                fake(&["ANTHROPIC ", "sk-ant-", "api03-", &"x".repeat(30)]),
+                "anthropic-key",
+            ),
+            (
+                fake(&["openai ", "sk-proj-", "Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8"]),
+                "openai-key",
+            ),
+            (
+                fake(&["maps ", "AIza", "SyD-9tSrke72PouQMnMX-a7eZSW0jkFMBWY"]),
+                "google-api-key",
+            ),
             (fake(&["comind_pat_", &"Zx9".repeat(10)]), "comind-token"),
             (
                 fake(&[
@@ -285,7 +356,15 @@ mod tests {
                 ]),
                 "jwt",
             ),
-            (fake(&["-----BEGIN RSA ", "PRIVATE KEY-----\nMIIEow\n", "-----END RSA ", "PRIVATE KEY-----"]), "private-key"),
+            (
+                fake(&[
+                    "-----BEGIN RSA ",
+                    "PRIVATE KEY-----\nMIIEow\n",
+                    "-----END RSA ",
+                    "PRIVATE KEY-----",
+                ]),
+                "private-key",
+            ),
         ];
         for (input, kind) in cases {
             let (text, report) = redact_text(&input);
@@ -297,31 +376,58 @@ mod tests {
 
     #[test]
     fn keeps_user_and_host_of_credentialed_urls() {
-        let (text, _) = redact_text(&fake(&["DATABASE_URL is ", "postgres://app:", "S3cr3tPass", "@db.example.com:5432/app"]));
-        assert!(text.contains("postgres://app:[REDACTED:password]@db.example.com"), "{text}");
+        let (text, _) = redact_text(&fake(&[
+            "DATABASE_URL is ",
+            "postgres://app:",
+            "S3cr3tPass",
+            "@db.example.com:5432/app",
+        ]));
+        assert!(
+            text.contains("postgres://app:[REDACTED:password]@db.example.com"),
+            "{text}"
+        );
         assert!(!text.contains("S3cr3tPass"));
     }
 
     #[test]
     fn redacts_assignments_but_keeps_key_names() {
-        assert_eq!(redact_text(&fake(&["JWT_SECRET=", "super", "secretvalue"])).0, "JWT_SECRET=[REDACTED:credential]");
-        assert_eq!(redact_text(&fake(&["DB_PASSWORD=", "post", "gres"])).0, "DB_PASSWORD=[REDACTED:credential]");
+        assert_eq!(
+            redact_text(&fake(&["JWT_SECRET=", "super", "secretvalue"])).0,
+            "JWT_SECRET=[REDACTED:credential]"
+        );
+        assert_eq!(
+            redact_text(&fake(&["DB_PASSWORD=", "post", "gres"])).0,
+            "DB_PASSWORD=[REDACTED:credential]"
+        );
         assert_eq!(
             redact_text(&fake(&["{\"apiKey\": \"", "abc", "123xyz789", "\"}"])).0,
             "{\"apiKey\": \"[REDACTED:credential]\"}"
         );
-        assert_eq!(redact_text(&fake(&["password: ", "hunter", "2hunter2"])).0, "password: [REDACTED:credential]");
+        assert_eq!(
+            redact_text(&fake(&["password: ", "hunter", "2hunter2"])).0,
+            "password: [REDACTED:credential]"
+        );
     }
 
     #[test]
     fn redacts_bearer_tokens() {
-        let (text, _) = redact_text(&fake(&["curl -H \"Authorization: Bearer ", "abcDEF123", "ghiJKL456mnoPQR789", "\""]));
+        let (text, _) = redact_text(&fake(&[
+            "curl -H \"Authorization: Bearer ",
+            "abcDEF123",
+            "ghiJKL456mnoPQR789",
+            "\"",
+        ]));
         assert!(text.contains("Bearer [REDACTED:bearer-token]"), "{text}");
     }
 
     #[test]
     fn redacts_high_entropy_strings() {
-        let (_, report) = redact_text(&fake(&["value ", "q8Zr2LkP9vXw4Tn7", "Bm3Yc6Hd1Fs5Gj0Ka", " end"]));
+        let (_, report) = redact_text(&fake(&[
+            "value ",
+            "q8Zr2LkP9vXw4Tn7",
+            "Bm3Yc6Hd1Fs5Gj0Ka",
+            " end",
+        ]));
         assert!(report.types.contains("high-entropy-string"));
     }
 

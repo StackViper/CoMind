@@ -28,6 +28,6 @@ tokio.workspace = true
 [dev-dependencies]
 comind-server.workspace = true
 rmcp = { workspace = true, features = ["transport-child-process"] }
-sqlx.workspace = true
+sqlx = { workspace = true, features = ["migrate"] }
 tempfile.workspace = true
 uuid.workspace = true

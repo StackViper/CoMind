@@ -17,11 +17,15 @@ pub struct ValidationError {
 
 impl ValidationError {
     pub fn new(field: impl Into<String>, message: impl Into<String>) -> Self {
-        Self { field: field.into(), message: message.into() }
+        Self {
+            field: field.into(),
+            message: message.into(),
+        }
     }
 }
 
-static SLUG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$").unwrap());
+static SLUG: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$").unwrap());
 static PROJECT_REF: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"^(?:[a-z0-9][a-z0-9-]{0,63}(?:/[a-z0-9][a-z0-9-]{0,63})?|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
@@ -29,7 +33,8 @@ static PROJECT_REF: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 static COMMIT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9a-f]{7,64}$").unwrap());
-static EMAIL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[^\s@]+@[^\s@]+\.[^\s@]+$").unwrap());
+static EMAIL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[^\s@]+@[^\s@]+\.[^\s@]+$").unwrap());
 
 /// Removes control characters (keeping newline and tab) and trims.
 pub fn clean_text(s: &str) -> String {
@@ -46,25 +51,41 @@ fn required(field: &str, value: &str, max: usize) -> Result<String, ValidationEr
         return Err(ValidationError::new(field, "must not be empty"));
     }
     if v.chars().count() > max {
-        return Err(ValidationError::new(field, format!("must be at most {max} characters")));
+        return Err(ValidationError::new(
+            field,
+            format!("must be at most {max} characters"),
+        ));
     }
     Ok(v)
 }
 
-fn optional(field: &str, value: Option<&str>, max: usize) -> Result<Option<String>, ValidationError> {
+fn optional(
+    field: &str,
+    value: Option<&str>,
+    max: usize,
+) -> Result<Option<String>, ValidationError> {
     match value.map(clean_text) {
         None => Ok(None),
         Some(v) if v.is_empty() => Ok(None),
-        Some(v) if v.chars().count() > max => {
-            Err(ValidationError::new(field, format!("must be at most {max} characters")))
-        }
+        Some(v) if v.chars().count() > max => Err(ValidationError::new(
+            field,
+            format!("must be at most {max} characters"),
+        )),
         Some(v) => Ok(Some(v)),
     }
 }
 
-fn list(field: &str, items: &[String], max_items: usize, max_len: usize) -> Result<Vec<String>, ValidationError> {
+fn list(
+    field: &str,
+    items: &[String],
+    max_items: usize,
+    max_len: usize,
+) -> Result<Vec<String>, ValidationError> {
     if items.len() > max_items {
-        return Err(ValidationError::new(field, format!("at most {max_items} items")));
+        return Err(ValidationError::new(
+            field,
+            format!("at most {max_items} items"),
+        ));
     }
     let mut out: Vec<String> = Vec::with_capacity(items.len());
     for (i, item) in items.iter().enumerate() {
@@ -73,7 +94,10 @@ fn list(field: &str, items: &[String], max_items: usize, max_len: usize) -> Resu
             continue;
         }
         if v.chars().count() > max_len {
-            return Err(ValidationError::new(format!("{field}[{i}]"), format!("must be at most {max_len} characters")));
+            return Err(ValidationError::new(
+                format!("{field}[{i}]"),
+                format!("must be at most {max_len} characters"),
+            ));
         }
         if !out.contains(&v) {
             out.push(v);
@@ -91,7 +115,10 @@ pub fn validate_slug(field: &str, s: &str) -> Result<String, ValidationError> {
     if is_slug(&v) {
         Ok(v)
     } else {
-        Err(ValidationError::new(field, "use 1-64 lowercase letters, digits and dashes"))
+        Err(ValidationError::new(
+            field,
+            "use 1-64 lowercase letters, digits and dashes",
+        ))
     }
 }
 
@@ -110,7 +137,11 @@ pub fn slugify(name: &str) -> String {
     }
     let trimmed: String = out.trim_matches('-').chars().take(64).collect();
     let trimmed = trimmed.trim_end_matches('-').to_string();
-    if trimmed.is_empty() { "team".to_string() } else { trimmed }
+    if trimmed.is_empty() {
+        "team".to_string()
+    } else {
+        trimmed
+    }
 }
 
 pub fn validate_project_ref(s: &str) -> Result<String, ValidationError> {
@@ -118,7 +149,10 @@ pub fn validate_project_ref(s: &str) -> Result<String, ValidationError> {
     if PROJECT_REF.is_match(&v) {
         Ok(v)
     } else {
-        Err(ValidationError::new("project_id", "expected a project slug, team/project, or project id"))
+        Err(ValidationError::new(
+            "project_id",
+            "expected a project slug, team/project, or project id",
+        ))
     }
 }
 
@@ -135,7 +169,10 @@ pub fn validate_client_type(s: &str) -> Result<String, ValidationError> {
     if limits::CLIENT_TYPES.contains(&v.as_str()) {
         Ok(v)
     } else {
-        Err(ValidationError::new("client_type", format!("one of {}", limits::CLIENT_TYPES.join(", "))))
+        Err(ValidationError::new(
+            "client_type",
+            format!("one of {}", limits::CLIENT_TYPES.join(", ")),
+        ))
     }
 }
 
@@ -169,7 +206,10 @@ fn normalize_tag(tag: &str) -> String {
 
 fn validate_details(d: &ContextDetails) -> Result<ContextDetails, ValidationError> {
     if d.decisions.len() > limits::DETAIL_LIST {
-        return Err(ValidationError::new("details.decisions", format!("at most {} items", limits::DETAIL_LIST)));
+        return Err(ValidationError::new(
+            "details.decisions",
+            format!("at most {} items", limits::DETAIL_LIST),
+        ));
     }
     let mut decisions = Vec::new();
     for (i, dec) in d.decisions.iter().enumerate() {
@@ -178,19 +218,58 @@ fn validate_details(d: &ContextDetails) -> Result<ContextDetails, ValidationErro
             continue;
         }
         if decision.chars().count() > limits::DECISION {
-            return Err(ValidationError::new(format!("details.decisions[{i}].decision"), "too long"));
+            return Err(ValidationError::new(
+                format!("details.decisions[{i}].decision"),
+                "too long",
+            ));
         }
-        let rationale = optional(&format!("details.decisions[{i}].rationale"), dec.rationale.as_deref(), limits::DETAIL_ITEM)?;
-        decisions.push(Decision { decision, rationale });
+        let rationale = optional(
+            &format!("details.decisions[{i}].rationale"),
+            dec.rationale.as_deref(),
+            limits::DETAIL_ITEM,
+        )?;
+        decisions.push(Decision {
+            decision,
+            rationale,
+        });
     }
     Ok(ContextDetails {
-        implementation: optional("details.implementation", d.implementation.as_deref(), limits::IMPLEMENTATION)?,
+        implementation: optional(
+            "details.implementation",
+            d.implementation.as_deref(),
+            limits::IMPLEMENTATION,
+        )?,
         decisions,
-        bugs_fixed: list("details.bugs_fixed", &d.bugs_fixed, limits::DETAIL_LIST, limits::DETAIL_ITEM)?,
-        api_changes: list("details.api_changes", &d.api_changes, limits::DETAIL_LIST, limits::DETAIL_ITEM)?,
-        limitations: list("details.limitations", &d.limitations, limits::DETAIL_LIST, limits::DETAIL_ITEM)?,
-        pending_work: list("details.pending_work", &d.pending_work, limits::DETAIL_LIST, limits::DETAIL_ITEM)?,
-        findings: list("details.findings", &d.findings, limits::DETAIL_LIST, limits::DETAIL_ITEM)?,
+        bugs_fixed: list(
+            "details.bugs_fixed",
+            &d.bugs_fixed,
+            limits::DETAIL_LIST,
+            limits::DETAIL_ITEM,
+        )?,
+        api_changes: list(
+            "details.api_changes",
+            &d.api_changes,
+            limits::DETAIL_LIST,
+            limits::DETAIL_ITEM,
+        )?,
+        limitations: list(
+            "details.limitations",
+            &d.limitations,
+            limits::DETAIL_LIST,
+            limits::DETAIL_ITEM,
+        )?,
+        pending_work: list(
+            "details.pending_work",
+            &d.pending_work,
+            limits::DETAIL_LIST,
+            limits::DETAIL_ITEM,
+        )?,
+        findings: list(
+            "details.findings",
+            &d.findings,
+            limits::DETAIL_LIST,
+            limits::DETAIL_ITEM,
+        )?,
     })
 }
 
@@ -198,7 +277,10 @@ fn validate_details(d: &ContextDetails) -> Result<ContextDetails, ValidationErro
 pub fn validate_draft(draft: &ContextDraft) -> Result<ContextDraft, ValidationError> {
     let files = list("files", &draft.files, limits::FILES, limits::FILE_PATH)?;
     if draft.commits.len() > limits::COMMITS {
-        return Err(ValidationError::new("commits", format!("at most {} items", limits::COMMITS)));
+        return Err(ValidationError::new(
+            "commits",
+            format!("at most {} items", limits::COMMITS),
+        ));
     }
     let mut commits = Vec::new();
     for (i, c) in draft.commits.iter().enumerate() {
@@ -207,14 +289,20 @@ pub fn validate_draft(draft: &ContextDraft) -> Result<ContextDraft, ValidationEr
             continue;
         }
         if !COMMIT.is_match(&v) {
-            return Err(ValidationError::new(format!("commits[{i}]"), "expected a git commit SHA (7-64 hex chars)"));
+            return Err(ValidationError::new(
+                format!("commits[{i}]"),
+                "expected a git commit SHA (7-64 hex chars)",
+            ));
         }
         if !commits.contains(&v) {
             commits.push(v);
         }
     }
     if draft.tags.len() > limits::TAGS {
-        return Err(ValidationError::new("tags", format!("at most {} items", limits::TAGS)));
+        return Err(ValidationError::new(
+            "tags",
+            format!("at most {} items", limits::TAGS),
+        ));
     }
     let mut tags = Vec::new();
     for t in &draft.tags {
@@ -239,7 +327,11 @@ pub fn validate_draft(draft: &ContextDraft) -> Result<ContextDraft, ValidationEr
         commits,
         tags,
         details,
-        repository: optional("repository", draft.repository.as_deref(), limits::REPOSITORY)?,
+        repository: optional(
+            "repository",
+            draft.repository.as_deref(),
+            limits::REPOSITORY,
+        )?,
     })
 }
 
@@ -253,21 +345,25 @@ pub struct ValidQuery {
 }
 
 pub fn validate_query(q: &AskQuery) -> Result<ValidQuery, ValidationError> {
-    let teammate = q
-        .teammate
-        .as_deref()
-        .map(clean_text)
-        .filter(|t| !t.is_empty() && t != "*" && !t.eq_ignore_ascii_case("any") && !t.eq_ignore_ascii_case("anyone"));
-    if let Some(t) = &teammate {
-        if t.chars().count() > limits::DISPLAY_NAME {
-            return Err(ValidationError::new("teammate", "too long"));
-        }
+    let teammate = q.teammate.as_deref().map(clean_text).filter(|t| {
+        !t.is_empty()
+            && t != "*"
+            && !t.eq_ignore_ascii_case("any")
+            && !t.eq_ignore_ascii_case("anyone")
+    });
+    if let Some(t) = &teammate
+        && t.chars().count() > limits::DISPLAY_NAME
+    {
+        return Err(ValidationError::new("teammate", "too long"));
     }
     Ok(ValidQuery {
         teammate: teammate.map(|t| t.trim_start_matches('@').to_string()),
         question: required("question", &q.question, limits::QUESTION)?,
         category: q.category,
-        limit: q.limit.unwrap_or(limits::DEFAULT_SEARCH_RESULTS).clamp(1, limits::SEARCH_RESULTS),
+        limit: q
+            .limit
+            .unwrap_or(limits::DEFAULT_SEARCH_RESULTS)
+            .clamp(1, limits::SEARCH_RESULTS),
     })
 }
 
@@ -328,10 +424,22 @@ mod tests {
 
     #[test]
     fn query_teammate_wildcards() {
-        let q = validate_query(&AskQuery { teammate: Some("*".into()), question: "how?".into(), category: None, limit: Some(50) }).unwrap();
+        let q = validate_query(&AskQuery {
+            teammate: Some("*".into()),
+            question: "how?".into(),
+            category: None,
+            limit: Some(50),
+        })
+        .unwrap();
         assert_eq!(q.teammate, None);
         assert_eq!(q.limit, limits::SEARCH_RESULTS);
-        let q = validate_query(&AskQuery { teammate: Some("@bob".into()), question: "how?".into(), category: None, limit: None }).unwrap();
+        let q = validate_query(&AskQuery {
+            teammate: Some("@bob".into()),
+            question: "how?".into(),
+            category: None,
+            limit: None,
+        })
+        .unwrap();
         assert_eq!(q.teammate.as_deref(), Some("bob"));
         assert_eq!(q.limit, limits::DEFAULT_SEARCH_RESULTS);
     }

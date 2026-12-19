@@ -77,10 +77,11 @@ fn tokenize(text: &str) -> Vec<String> {
     let mut spaced = String::with_capacity(text.len() + 8);
     let mut prev: Option<char> = None;
     for c in text.chars() {
-        if let Some(p) = prev {
-            if (p.is_ascii_lowercase() || p.is_ascii_digit()) && c.is_ascii_uppercase() {
-                spaced.push(' ');
-            }
+        if let Some(p) = prev
+            && (p.is_ascii_lowercase() || p.is_ascii_digit())
+            && c.is_ascii_uppercase()
+        {
+            spaced.push(' ');
         }
         spaced.push(c);
         prev = Some(c);
@@ -118,7 +119,11 @@ pub fn extract_keywords(text: &str, max: usize) -> Vec<String> {
 
 /// Only `[a-z0-9]` survives, so terms can never inject tsquery operators.
 pub fn sanitize_term(term: &str) -> String {
-    term.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).take(40).collect()
+    term.to_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .take(40)
+        .collect()
 }
 
 /// Builds one tsquery group per keyword, e.g. `(authentication:* | auth:* | login:*)`.
@@ -140,7 +145,14 @@ pub fn build_query_groups(keywords: &[String]) -> Vec<String> {
         if variants.len() == 1 {
             groups.push(format!("{kw}:*"));
         } else {
-            groups.push(format!("({})", variants.iter().map(|v| format!("{v}:*")).collect::<Vec<_>>().join(" | ")));
+            groups.push(format!(
+                "({})",
+                variants
+                    .iter()
+                    .map(|v| format!("{v}:*"))
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            ));
         }
     }
     groups
@@ -152,8 +164,20 @@ mod tests {
 
     #[test]
     fn extracts_subject_words_and_drops_filler() {
-        let kws = extract_keywords("Implement the protected API endpoints using our existing authentication architecture.", 12);
-        assert_eq!(kws, vec!["protected", "api", "endpoints", "authentication", "architecture"]);
+        let kws = extract_keywords(
+            "Implement the protected API endpoints using our existing authentication architecture.",
+            12,
+        );
+        assert_eq!(
+            kws,
+            vec![
+                "protected",
+                "api",
+                "endpoints",
+                "authentication",
+                "architecture"
+            ]
+        );
     }
 
     #[test]
@@ -164,7 +188,10 @@ mod tests {
 
     #[test]
     fn respects_max() {
-        assert_eq!(extract_keywords("alpha bravo charlie delta echo", 2), vec!["alpha", "bravo"]);
+        assert_eq!(
+            extract_keywords("alpha bravo charlie delta echo", 2),
+            vec!["alpha", "bravo"]
+        );
     }
 
     #[test]
@@ -177,6 +204,9 @@ mod tests {
     #[test]
     fn expands_synonyms_into_groups() {
         let groups = build_query_groups(&["authentication".into(), "architecture".into()]);
-        assert_eq!(groups, vec!["(authentication:* | auth:* | login:*)", "architecture:*"]);
+        assert_eq!(
+            groups,
+            vec!["(authentication:* | auth:* | login:*)", "architecture:*"]
+        );
     }
 }

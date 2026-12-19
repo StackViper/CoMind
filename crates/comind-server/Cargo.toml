@@ -33,4 +33,5 @@ uuid.workspace = true
 
 [dev-dependencies]
 reqwest.workspace = true
+sqlx = { workspace = true, features = ["migrate"] }
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest", "reqwest"] }

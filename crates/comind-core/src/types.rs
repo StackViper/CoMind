@@ -50,7 +50,10 @@ impl Category {
     }
 
     pub fn parse(s: &str) -> Category {
-        Category::ALL.into_iter().find(|c| c.as_str() == s).unwrap_or(Category::Other)
+        Category::ALL
+            .into_iter()
+            .find(|c| c.as_str() == s)
+            .unwrap_or(Category::Other)
     }
 }
 

@@ -22,7 +22,9 @@ pub fn sha256_hex(input: &[u8]) -> String {
 
 /// Serialises with sorted object keys (serde_json's default map is ordered), so equal content hashes equally.
 pub fn stable_json<T: serde::Serialize>(value: &T) -> String {
-    serde_json::to_value(value).map(|v| v.to_string()).unwrap_or_default()
+    serde_json::to_value(value)
+        .map(|v| v.to_string())
+        .unwrap_or_default()
 }
 
 /// Removes credentials, ports, query strings and `.git` from a git remote; converts scp-style SSH remotes.
@@ -39,7 +41,11 @@ pub fn normalize_repo_url(remote: &str) -> Option<String> {
         let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
         let host_port = authority.rsplit('@').next().unwrap_or(authority);
         let host = if host_port.starts_with('[') {
-            host_port.split(']').next().map(|h| format!("{h}]")).unwrap_or_default()
+            host_port
+                .split(']')
+                .next()
+                .map(|h| format!("{h}]"))
+                .unwrap_or_default()
         } else {
             host_port.split(':').next().unwrap_or(host_port).to_string()
         };
@@ -47,7 +53,11 @@ pub fn normalize_repo_url(remote: &str) -> Option<String> {
             return None;
         }
         let path = path.trim_end_matches('/').trim_end_matches(".git");
-        return Some(if path.is_empty() { format!("https://{host}") } else { format!("https://{host}/{path}") });
+        return Some(if path.is_empty() {
+            format!("https://{host}")
+        } else {
+            format!("https://{host}/{path}")
+        });
     }
     // scp-like: git@github.com:org/repo.git
     let (user_host, path) = remote.split_once(':')?;
@@ -55,7 +65,12 @@ pub fn normalize_repo_url(remote: &str) -> Option<String> {
     if host.is_empty() || host.contains('/') || path.is_empty() {
         return None;
     }
-    Some(format!("https://{host}/{}", path.trim_start_matches('/').trim_end_matches('/').trim_end_matches(".git")))
+    Some(format!(
+        "https://{host}/{}",
+        path.trim_start_matches('/')
+            .trim_end_matches('/')
+            .trim_end_matches(".git")
+    ))
 }
 
 #[cfg(test)]
@@ -70,7 +85,10 @@ mod tests {
 
     #[test]
     fn normalizes_remotes() {
-        assert_eq!(normalize_repo_url("git@github.com:acme/api.git").as_deref(), Some("https://github.com/acme/api"));
+        assert_eq!(
+            normalize_repo_url("git@github.com:acme/api.git").as_deref(),
+            Some("https://github.com/acme/api")
+        );
         assert_eq!(
             normalize_repo_url("https://user:tok3n@github.com/acme/api.git").as_deref(),
             Some("https://github.com/acme/api")
