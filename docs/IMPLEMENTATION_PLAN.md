@@ -1,28 +1,34 @@
 # Implementation plan
 
 Feasibility was checked against the official Claude Code docs (plugins
-reference, hooks, skills, MCP) and the MCP TypeScript SDK v2 before writing
-code. Two probes confirmed the riskiest assumptions: (1) SDK v2
-`createMcpHandler` + bearer auth + `StreamableHTTPClientTransport` round-trip,
-and (2) PostgreSQL RLS with `SET LOCAL ROLE` blocks cross-user reads and
-spoofed inserts (tested on PGlite, re-tested on real Postgres).
+reference, hooks, skills, MCP) and the MCP SDKs before writing code.
+
+The first scaffold targeted TypeScript (MCP TypeScript SDK v2). At the
+maintainer's request the implementation moved to **Rust** for every
+component: the client runs on every teammate's machine and its hooks fire on
+every prompt and edit, so a single native binary (no Node/Python runtime,
+millisecond startup) suits it better, and the server gains memory safety and a
+small container image. Probes then validated the riskiest assumptions in Rust:
+`rmcp` Streamable HTTP + bearer auth + principal passed to tools via request
+extensions, and PostgreSQL RLS with `SET LOCAL ROLE` blocking cross-user reads
+and spoofed inserts.
 
 ## Verified platform facts this design relies on
 
 - Plugin layout: `.claude-plugin/plugin.json`, `.mcp.json`, `hooks/hooks.json`,
   `skills/<name>/SKILL.md`, `commands/*.md`; `${CLAUDE_PLUGIN_ROOT}` expands in
-  hook commands, MCP config and command/skill bodies.
-- Plugin MCP tool names are `mcp__plugin_<plugin>_<server>__<tool>`.
-- `SessionStart` / `UserPromptSubmit` can add context via
-  `hookSpecificOutput.additionalContext`; `Stop` can block with
-  `{"decision":"block","reason":…}`; `PostToolUse` receives
-  `tool_input.file_path` for Edit/Write.
-- Hooks are shell commands: they cannot invoke MCP tools or the model
-  themselves. Automatic sharing therefore asks Claude to call the tool.
+  hook commands/args, MCP config and command/skill bodies.
+- Plugin MCP tool names: `mcp__plugin_<plugin>_<server>__<tool>`.
+- `SessionStart`/`UserPromptSubmit` add context via
+  `hookSpecificOutput.additionalContext`; `Stop` blocks with
+  `{"decision":"block","reason":…}` and receives `stop_hook_active`;
+  `PostToolUse` receives `tool_input.file_path` for Edit/Write.
+- Hooks are commands: they cannot invoke MCP tools or the model directly.
+- `claude plugin validate [--strict]` checks plugin and marketplace manifests.
 
 ## Unsupported / out of scope (documented, not faked)
 
-- A hook cannot silently generate an LLM summary without a model turn.
+- A hook cannot generate an LLM summary without a model turn.
 - No live messaging to another developer's active session.
 - No frontend dashboard.
 
@@ -30,14 +36,15 @@ spoofed inserts (tested on PGlite, re-tested on real Postgres).
 
 | # | Phase | Acceptance criteria |
 |---|---|---|
-| 0 | Research, architecture, plan | `ARCHITECTURE.md`, this plan, status doc committed |
-| 1 | `@comind/core` | Zod schemas for all tool/REST payloads; secret redaction catches AWS/GitHub/Slack/Stripe/OpenAI/Anthropic/Google keys, JWTs, private keys, credentialed URLs, `*_SECRET=` assignments, high-entropy strings, without flagging commit SHAs or file paths; keyword extraction produces safe tsquery groups; untrusted formatting neutralises delimiter break-outs. Unit tests pass. |
-| 2 | Database | Migration creates schema, role, tables, FKs, indexes, triggers, RLS policies; runner is idempotent; RLS tests prove a non-member cannot read or write another team's/project's rows even with hand-written SQL. Runs on PGlite (tests) and Postgres 17 (Docker). |
-| 3 | Services | Create team, join via invite (expiry, max uses, revocation), projects, membership, share with create/update/duplicate semantics, FTS search with `found/partial/not_found`, teammates, digest, hints, audit rows. Tests pass. |
-| 4 | HTTP + MCP | REST endpoints with auth, validation, rate limits; `/mcp` serves the three tools; real-HTTP tests with two independently authenticated MCP clients plus an outsider. |
-| 5 | Client | Config + credential storage (keychain on macOS, `0600` file fallback), project resolution, CLI commands, hooks (session-start, user-prompt, post-tool-use, stop), stdio bridge with offline-safe behaviour. Tests pass. |
-| 6 | Plugin | Manifest, marketplace, `.mcp.json`, hooks, skill, commands; bundles built into `plugin/dist`; `claude plugin validate` passes. |
-| 7 | End-to-end | `scripts/e2e.mjs` runs the JWT acceptance scenario with the built plugin bundles over stdio and real HTTP (see README §Acceptance). |
-| 8 | Deploy + docs | Dockerfile, `railway.json`, docker-compose for local Postgres; README, troubleshooting, workflows, status doc. |
+| 0 | Research, architecture, plan | Architecture, plan and status docs committed |
+| 1 | `comind-core` | Shared types with JSON Schema; validation; redaction catches cloud/API keys, JWTs, private keys, credentialed URLs, env-style assignments, bearer tokens and high-entropy strings without flagging SHAs, UUIDs, paths or prose; safe tsquery groups; untrusted formatting neutralises tag break-outs. Unit tests pass. |
+| 2 | Database | Migration creates schema, role, tables, FKs, indexes, triggers, RLS policies and column grants; runner is idempotent; RLS tests prove outsiders and non-members cannot read or write with hand-written SQL. |
+| 3 | Services | Team bootstrap, invites (expiry, uses, scope), multi-team join, projects/membership, share create/update/duplicate, search with found/partial/not_found and teammate filters, hints, digest, teammates, audit. Tests pass on Postgres 17. |
+| 4 | HTTP + MCP | REST with auth, validation and rate limits; `/mcp` serves the three tools; real-HTTP test with two independently authenticated MCP clients and an outsider. |
+| 5 | Client | Config and credential storage (Keychain / 0600 file), project resolution, CLI, hooks, stdio bridge with offline-safe behaviour. Tests pass. |
+| 6 | Plugin | Manifest, marketplace, `.mcp.json`, hooks, skill, commands, launcher with checksum-verified download; `claude plugin validate --strict` passes. |
+| 7 | End-to-end | `crates/comind/tests/e2e.rs` runs the JWT acceptance scenario with the real binary, hooks and stdio bridge. |
+| 8 | Deploy + docs | Dockerfile, `railway.json`, docker-compose, CI and release workflows; README, deployment, troubleshooting, workflows, security, status. |
 
-Each phase ends with `pnpm test` (and `pnpm typecheck`) green before moving on.
+Each phase ended with `cargo test --workspace` and `cargo clippy -D warnings`
+green before moving on.
