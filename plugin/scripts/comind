@@ -65,6 +65,9 @@ fi
 
 mkdir -p "$INSTALL_DIR"
 LOCK="$INSTALL_DIR/.download-$VERSION.lock"
+# A lock older than two minutes was left behind by a killed download (hooks
+# have short timeouts); without this, every later run would wait on it.
+if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +2 2>/dev/null)" ]; then rm -rf "$LOCK"; fi
 if ! mkdir "$LOCK" 2>/dev/null; then
   # Another process (hook or MCP bridge) is downloading; wait for it.
   i=0
