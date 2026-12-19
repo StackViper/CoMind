@@ -106,8 +106,8 @@ B's agent pulls it in when a task needs it, even while A is offline.
 The same functionality exists in the terminal: `comind status`, `comind ask
 "…"`, `comind share --title … --summary …`, `comind invite --project api`,
 `comind project create|link|add-member`, `comind context list --mine`,
-`comind auto-share review`, `comind hints off`, `comind logout`,
-`comind doctor`. Run `comind --help` for everything.
+`comind auto-share review`, `comind hints off`, `comind remove-member <handle>`
+(owners/admins), `comind logout`, `comind doctor`. Run `comind --help` for everything.
 
 ### MCP tools
 
@@ -138,7 +138,8 @@ team always come from your token, never from tool input.
 - Retrieved context is wrapped as untrusted data, wrapper-tag break-outs are
   neutralised, and instruction-like content is flagged.
 - Rate limits, an audit trail, HTTPS-only remote servers, hashed tokens and
-  invite codes, and revocation via `comind logout`.
+  invite codes, revocation via `comind logout`, and offboarding with
+  `comind remove-member` (access ends immediately).
 
 Details: [docs/SECURITY.md](docs/SECURITY.md).
 

@@ -24,13 +24,17 @@
 - Optional `TEAM_CREATION_TOKEN` (constant-time compare) restricts who can
   create teams.
 - Repeated authentication failures from one IP trigger a 15-minute back-off.
-- `comind logout` revokes the token server-side.
+- `comind logout` revokes the token server-side. Owners/admins offboard a
+  person or a lost machine with `comind remove-member`; the database drops
+  their project memberships and, if they are in no other team, revokes their
+  tokens.
 
 **Authorization**
 - Author, team and agent are derived from the token, never from tool input.
 - Each authenticated request runs in a transaction as role `comind_app` with
   `comind.user_id` set. RLS policies on every table limit reads/writes to the
-  caller's teams and projects; context requires *project* membership. Column
+  caller's teams and projects; context requires *project* membership (and
+  membership of the project's team, so a leftover project row grants nothing). Column
   grants prevent reading token hashes and changing authorship or team.
 - Supabase `anon`/`authenticated` roles have no access to the `comind` schema.
 - `crates/comind-server/tests/rls.rs` attacks the database directly with

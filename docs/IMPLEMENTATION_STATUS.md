@@ -6,15 +6,15 @@ Legend: ✅ done and tested · 🟡 done, not verifiable here · ⬜ not started
 |---|---|---|
 | 0 Research, architecture, plan | ✅ | `ARCHITECTURE.md`, `IMPLEMENTATION_PLAN.md`; Rust probes for rmcp auth and Postgres RLS |
 | 1 `comind-core` | ✅ | 23 unit tests (redaction incl. false-positive cases, keywords, validation, formatting) |
-| 2 Database | ✅ | `migrations/0001_init.sql`; 4 RLS tests with raw SQL on Postgres 17; idempotent runner |
-| 3 Services | ✅ | 7 service tests (dedupe/update, redaction, search, invites, membership, audit) |
+| 2 Database | ✅ | `migrations/0001_init.sql`, `0002_member_removal.sql`; 5 RLS tests with raw SQL (incl. who may remove whom, access cut-off, token revocation); idempotent runner |
+| 3 Services | ✅ | 8 service tests (dedupe/update, redaction, search, invites, membership, member removal, audit) |
 | 4 HTTP + MCP | ✅ | 2 live-server tests with rmcp clients (two developers + outsider, 401s, revocation, creation token, rate limits) |
 | 5 Client | ✅ | 14 unit tests (Stop-hook decisions, config, git, credentials); manual smoke test of the release binaries incl. macOS Keychain round-trip |
 | 6 Plugin | ✅ | `claude plugin validate --strict` passes for plugin and marketplace; launcher failure paths tested |
 | 7 End-to-end | ✅ | `crates/comind/tests/e2e.rs`: JWT scenario with real binary, hooks and stdio bridge; offline behaviour; unconnected machine |
 | 8 Deploy + docs | 🟡 | Dockerfile, `railway.json`, CI and release workflows, full docs. The local `docker build` compiled the server but Docker Desktop's storage failed while committing the layer (host disk nearly full), so the image is verified by the CI `docker` job instead. Railway/Supabase deployment and the first GitHub release need the maintainer's accounts. |
 
-Total: 61 automated tests, passing on PostgreSQL 17 (docker-compose) and PostgreSQL 14 (Homebrew); `cargo clippy --workspace --all-targets -D warnings` clean.
+Total: 63 automated tests, passing on PostgreSQL 17 (docker-compose) and PostgreSQL 14 (Homebrew); `cargo clippy --workspace --all-targets -D warnings` clean.
 
 ## Acceptance checklist (spec §11)
 

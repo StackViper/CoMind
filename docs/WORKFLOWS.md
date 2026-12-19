@@ -86,9 +86,19 @@ Team owners/admins can delete any entry in their team.
 
 - On the machine: `comind logout` revokes the agent token server-side and
   removes it from the Keychain/credentials file.
-- Lost laptop: the user (from another machine) or an admin can stop using
-  that agent; in the MVP, revoke by deleting the agent row or rotating via a
-  new join. (A revoke-other-agents command is on the roadmap.)
+- Someone leaving, or a lost laptop (each machine that joins is its own
+  member): a team owner or admin runs
+
+  ```
+  comind teammates                 # find the handle
+  comind remove-member bob         # --team <slug> if you are in several teams
+  ```
+
+  Access ends on the next request: their project memberships in the team are
+  dropped and, if they belong to no other team, their tokens are revoked.
+  Their next session says that access is no longer valid. Context they shared
+  stays with the team. Only owners can remove admins; owners cannot be
+  removed.
 
 ## Verify with real Claude Code
 

@@ -13,7 +13,7 @@ never surface errors in the session.
 | "refusing plain http://" | Use the server's `https://` URL. Plain HTTP is only allowed for `localhost`; `COMIND_ALLOW_INSECURE=1` for throwaway test setups. |
 | "invite code is invalid, expired or used up" | Ask an owner/admin for a fresh one: `comind invite --project <slug>`. |
 | "you are not a member of project …" | A team admin, the project maintainer or its creator runs `comind project add-member <project> <your-handle>`. |
-| "token was rejected" / 401 | Token revoked (logout) or server database reset. Re-join with a new invite. |
+| "token was rejected" / 401 / "access is no longer valid" | Token revoked (logout), you were removed from the team, or the server database was reset. Re-join with a new invite. |
 | Server unreachable in session-start note | Check `curl <server>/health`; on Railway check deploy logs and `DATABASE_URL`. Work continues normally meanwhile. |
 | Stop hook never asks to share | Needs auto-share on (`comind auto-share`), a linked repo, ≥ 2 newly edited files or a new commit, the 15-min cooldown elapsed, and a reachable server. Tune `min_files_for_share` / `share_cooldown_minutes` in `~/.config/comind/config.json`. |
 | Stop hook asks too often | Raise `share_cooldown_minutes`, use `review` mode, or `off` for that repo. |

@@ -29,7 +29,7 @@ first integration.
                  │ comind-server (Rust: axum + rmcp), e.g. on Railway       │
                  │  /mcp     share_context · ask_teammate · list_teammates  │
                  │  /api/v1  teams, join, invites, projects, digest, hints, │
-                 │           ask/share (CLI), context list/delete, logout   │
+                 │           ask/share (CLI), context, members, logout      │
                  │  services → transaction as role comind_app (RLS)         │
                  └──────────────────────────────┬───────────────────────────┘
                                                 ▼
@@ -140,9 +140,9 @@ any MCP client can use directly with a bearer header.
 |---|---|
 | `users` | Display name, optional email |
 | `teams` | Name, unique slug |
-| `team_members` | Role `owner/admin/member`, per-team unique handle |
+| `team_members` | Role `owner/admin/member`, per-team unique handle. Owners/admins remove members, only owners remove admins; removal drops the person's project memberships in that team and, if they are in no other team, revokes their agents |
 | `projects` | Belong to a team; slug unique per team |
-| `project_members` | Role `maintainer/member`; reading or writing context requires membership |
+| `project_members` | Role `maintainer/member`; reading or writing context requires membership of the project *and* its team |
 | `agents` | One per agent install: token hash and prefix, client type, last seen, revoked |
 | `invite_codes` | Hashed code, team, project scope, role, max uses, expiry, revocation |
 | `context_entries` | Structured context, content hash, title key, version, redaction count, injection flags, `tsvector`, soft delete |
@@ -165,6 +165,9 @@ under an advisory lock.
 - Rate limits are in-memory per instance (fine for one Railway replica).
 - One CoMind server per client config (`COMIND_HOME`); multiple teams on that
   server share one identity.
+- Each machine that joins becomes its own member (the schema allows several
+  agents per user, but there is no "add this machine to my account" flow yet).
+  A lost machine is offboarded with `comind remove-member`.
 
 ## Extension points (designed for, not implemented)
 
