@@ -1,0 +1,14 @@
+{
+  "name": "comind",
+  "displayName": "CoMind",
+  "version": "0.1.0",
+  "description": "Team context sharing for AI coding agents. Your agent publishes concise summaries of completed work and automatically retrieves teammates' context when it needs it. Asynchronous: teammates do not need to be online.",
+  "author": {
+    "name": "StackViper",
+    "url": "https://github.com/StackViper"
+  },
+  "homepage": "https://github.com/StackViper/CoMind",
+  "repository": "https://github.com/StackViper/CoMind",
+  "license": "MIT",
+  "keywords": ["team", "context", "knowledge-sharing", "mcp", "collaboration", "memory"]
+}

@@ -44,7 +44,7 @@ fn synonyms(term: &str) -> &'static [&'static str] {
         "login" => &["auth", "signin"],
         "jwt" => &["auth", "token"],
         "oauth" => &["auth", "sso"],
-        "protected" => &["auth", "middleware", "guard"],
+        "protect" | "protected" | "protection" => &["auth", "middleware", "guard"],
         "permission" | "permissions" => &["authorization", "rbac", "role"],
         "database" => &["db", "postgres", "schema"],
         "db" => &["database", "postgres"],

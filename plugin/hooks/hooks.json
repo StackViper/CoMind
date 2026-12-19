@@ -1,0 +1,35 @@
+{
+  "description": "CoMind: inject team context at session start, hint relevant teammate context per prompt (keywords only), track edited files, and ask the agent to share a summary after meaningful work.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/scripts/comind", "args": ["hook", "session-start"], "timeout": 20 }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/scripts/comind", "args": ["hook", "user-prompt"], "timeout": 5 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|mcp__plugin_comind_comind__share_context",
+        "hooks": [
+          { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/scripts/comind", "args": ["hook", "post-tool-use"], "timeout": 5 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/scripts/comind", "args": ["hook", "stop"], "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

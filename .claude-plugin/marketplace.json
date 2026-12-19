@@ -1,0 +1,16 @@
+{
+  "name": "comind",
+  "description": "CoMind: asynchronous team context sharing for AI coding agents.",
+  "owner": {
+    "name": "StackViper",
+    "url": "https://github.com/StackViper"
+  },
+  "plugins": [
+    {
+      "name": "comind",
+      "source": "./plugin",
+      "description": "Share and retrieve project context between teammates' coding agents (Claude Code first).",
+      "version": "0.1.0"
+    }
+  ]
+}

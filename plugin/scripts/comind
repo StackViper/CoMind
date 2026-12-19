@@ -1,0 +1,92 @@
+#!/bin/sh
+# CoMind launcher used by the plugin's hooks and MCP config.
+#
+# Finds the `comind` binary, in order:
+#   1. $COMIND_BIN
+#   2. the binary installed for this plugin version under $CLAUDE_PLUGIN_DATA
+#   3. a local build in this checkout (target/release, then target/debug)
+#   4. `comind` on PATH or in ~/.cargo/bin (cargo install / package managers)
+#   5. otherwise downloads the release for this platform from GitHub,
+#      verifies its SHA-256 against the published SHA256SUMS, and installs it (2)
+#
+# Hooks must never break a Claude Code session, so when no binary can be
+# found a `hook` invocation exits 0 silently.
+set -eu
+
+VERSION="0.1.0"
+REPO="StackViper/CoMind"
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+DATA_DIR="${CLAUDE_PLUGIN_DATA:-${COMIND_HOME:-$HOME/.config/comind}}"
+INSTALL_DIR="$DATA_DIR/bin"
+INSTALLED="$INSTALL_DIR/comind-$VERSION"
+
+is_hook() { [ "${1:-}" = "hook" ]; }
+
+if [ -n "${COMIND_BIN:-}" ] && [ -x "$COMIND_BIN" ]; then exec "$COMIND_BIN" "$@"; fi
+if [ -x "$INSTALLED" ]; then exec "$INSTALLED" "$@"; fi
+for candidate in "$SCRIPT_DIR/../../target/release/comind" "$SCRIPT_DIR/../../target/debug/comind"; do
+  if [ -x "$candidate" ]; then exec "$candidate" "$@"; fi
+done
+SELF="$SCRIPT_DIR/comind"
+for candidate in "$(command -v comind 2>/dev/null || true)" "$HOME/.cargo/bin/comind"; do
+  if [ -n "$candidate" ] && [ -x "$candidate" ] && [ "$candidate" != "$SELF" ]; then exec "$candidate" "$@"; fi
+done
+
+# fail <message> <original args...>: hooks exit 0 so a missing binary never blocks Claude Code.
+fail() {
+  msg=$1
+  shift
+  echo "comind: $msg" >&2
+  if is_hook "$@"; then exit 0; fi
+  exit 1
+}
+
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64) TARGET="aarch64-apple-darwin" ;;
+  Darwin-x86_64) TARGET="x86_64-apple-darwin" ;;
+  Linux-x86_64) TARGET="x86_64-unknown-linux-musl" ;;
+  Linux-aarch64 | Linux-arm64) TARGET="aarch64-unknown-linux-musl" ;;
+  *) fail "no prebuilt binary for $(uname -s)-$(uname -m); install with: cargo install --git https://github.com/$REPO comind" "$@" ;;
+esac
+
+if command -v curl >/dev/null 2>&1; then
+  fetch() { curl -fsSL --retry 2 --max-time 60 -o "$2" "$1"; }
+elif command -v wget >/dev/null 2>&1; then
+  fetch() { wget -q -T 60 -O "$2" "$1"; }
+else
+  fail "curl or wget is required to download the comind binary" "$@"
+fi
+if command -v sha256sum >/dev/null 2>&1; then
+  sha() { sha256sum "$1" | cut -d' ' -f1; }
+else
+  sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
+fi
+
+mkdir -p "$INSTALL_DIR"
+LOCK="$INSTALL_DIR/.download-$VERSION.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  # Another process (hook or MCP bridge) is downloading; wait for it.
+  i=0
+  while [ $i -lt 60 ] && [ ! -x "$INSTALLED" ]; do sleep 1; i=$((i + 1)); done
+  if [ -x "$INSTALLED" ]; then exec "$INSTALLED" "$@"; fi
+  rm -rf "$LOCK"
+  mkdir "$LOCK" 2>/dev/null || fail "another download is in progress" "$@"
+fi
+TMP=$(mktemp -d "$INSTALL_DIR/.tmp.XXXXXX")
+trap 'rm -rf "$TMP" "$LOCK"' EXIT INT TERM
+
+ASSET="comind-$VERSION-$TARGET.tar.gz"
+BASE="https://github.com/$REPO/releases/download/v$VERSION"
+fetch "$BASE/$ASSET" "$TMP/$ASSET" || fail "download failed: $BASE/$ASSET" "$@"
+fetch "$BASE/SHA256SUMS" "$TMP/SHA256SUMS" || fail "checksum download failed" "$@"
+EXPECTED=$(grep " $ASSET\$" "$TMP/SHA256SUMS" | cut -d' ' -f1 || true)
+ACTUAL=$(sha "$TMP/$ASSET")
+[ -n "$EXPECTED" ] && [ "$EXPECTED" = "$ACTUAL" ] || fail "checksum mismatch for $ASSET; refusing to install" "$@"
+tar -xzf "$TMP/$ASSET" -C "$TMP"
+[ -f "$TMP/comind" ] || fail "archive did not contain the comind binary" "$@"
+chmod 755 "$TMP/comind"
+mv "$TMP/comind" "$INSTALLED"
+rm -rf "$TMP" "$LOCK"
+trap - EXIT INT TERM
+exec "$INSTALLED" "$@"
