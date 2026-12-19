@@ -1,0 +1,44 @@
+[workspace]
+resolver = "3"
+members = ["crates/comind-core", "crates/comind-server", "crates/comind"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/StackViper/CoMind"
+
+[workspace.dependencies]
+comind-core = { path = "crates/comind-core" }
+comind-server = { path = "crates/comind-server" }
+anyhow = "1"
+axum = "0.8"
+base64 = "0.23"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+clap = { version = "4.6", features = ["derive", "env"] }
+dirs = "7"
+hex = "0.4"
+http = "1"
+rand = "0.10"
+regex = "1.13"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+rmcp = { version = "3.16", features = ["server", "macros", "schemars"] }
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "macros"] }
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "net", "signal", "time", "process", "io-std", "io-util", "sync", "fs"] }
+tower-http = { version = "0.7", features = ["trace", "limit"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+uuid = { version = "1.29", features = ["v4", "serde"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+opt-level = 3

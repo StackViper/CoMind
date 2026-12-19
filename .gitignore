@@ -1,11 +1,7 @@
-node_modules/
+/target/
 .data/
-dist/
-!plugin/dist/
 *.log
 .env
 .env.*
 !.env.example
 .DS_Store
-coverage/
-.vitest-cache/
