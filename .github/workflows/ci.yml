@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  DATABASE_URL: postgres://comind:comind@localhost:54329/comind
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: comind
+          POSTGRES_PASSWORD: comind
+          POSTGRES_DB: comind
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U comind -d comind"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests (unit, Postgres integration, HTTP/MCP, end-to-end)
+        run: cargo test --workspace --locked
+      - name: Plugin files
+        run: |
+          sh -n plugin/scripts/comind
+          for f in plugin/.claude-plugin/plugin.json plugin/.mcp.json plugin/hooks/hooks.json .claude-plugin/marketplace.json; do
+            python3 -m json.tool "$f" > /dev/null
+          done
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build server image
+        run: docker build -t comind-server:ci .

@@ -1,0 +1,75 @@
+name: Release
+
+# Push a tag like v0.1.0 (matching VERSION in plugin/scripts/comind) to publish
+# prebuilt `comind` binaries that the plugin launcher downloads and verifies.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-14
+          - target: x86_64-apple-darwin
+            os: macos-14
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-22.04-arm
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Check version matches tag
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          grep -q "^VERSION=\"$v\"" plugin/scripts/comind || { echo "plugin/scripts/comind VERSION != $v"; exit 1; }
+      - name: Build
+        run: cargo build --release --locked -p comind --target ${{ matrix.target }}
+      - name: Package
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          cp target/${{ matrix.target }}/release/comind dist/comind
+          tar -czf "comind-$v-${{ matrix.target }}.tar.gz" -C dist comind
+      - uses: actions/upload-artifact@v4
+        with:
+          name: comind-${{ matrix.target }}
+          path: comind-*.tar.gz
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Checksums
+        working-directory: artifacts
+        run: sha256sum comind-*.tar.gz > SHA256SUMS && cat SHA256SUMS
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" artifacts/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "CoMind $GITHUB_REF_NAME" \
+            --notes "Prebuilt comind binaries for the Claude Code plugin. The plugin launcher verifies these against SHA256SUMS."
