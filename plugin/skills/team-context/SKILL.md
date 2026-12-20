@@ -1,6 +1,6 @@
 ---
 name: team-context
-description: Retrieve and share team project context with CoMind. Use when the current task depends on code, architecture decisions, conventions, APIs or bug fixes that teammates built and that are not visible in this repository (for example "use our existing auth architecture", an unfamiliar module or service, references to work done by someone else, or a CoMind hint in the conversation), and after finishing meaningful work that teammates' agents should know about.
+description: Retrieve and share team project context with CoMind. Use when the current task depends on code, architecture decisions, conventions, APIs or bug fixes that teammates built and that are not visible in this repository (for example "use our existing auth architecture", an unfamiliar module or service, references to work done by someone else, or a CoMind hint in the conversation), and when the CoMind Stop hook or the user asks to share finished work.
 ---
 
 # Team context with CoMind
@@ -37,9 +37,11 @@ unreachable or the machine is not connected, continue without team context.
 
 ## Sharing context
 
-Share after completing a meaningful unit of work (feature, fix, refactor,
-architectural decision, API change) — usually when the CoMind Stop hook asks,
-or when the user asks. One `share_context` call per unit of work:
+Share only when the CoMind Stop hook asks you to or the user asks, never on
+your own initiative: the user may have turned automatic sharing off. If a
+CoMind note or tool result says sharing is off in this terminal, tell the user
+and do not retry. Share a meaningful unit of work (feature, fix, refactor,
+architectural decision, API change), one `share_context` call per unit:
 
 - `title`: specific ("JWT auth middleware with refresh-token rotation").
 - `summary`: what changed and why, in a few short paragraphs or bullets.
