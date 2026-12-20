@@ -55,6 +55,19 @@ authentication architecture."
 Claude drafts the summary, shows it to you and only calls `share_context` if
 you agree.
 
+## A terminal that never shares
+
+Start Claude Code with sharing turned off for that terminal only:
+
+```bash
+COMIND_SHARE=off claude        # or: export COMIND_SHARE=off
+```
+
+Nothing is shared from sessions started there: the Stop hook never asks,
+`share_context` and `comind share` refuse, and Claude is told at session start.
+Reading teammates' context still works, and your other terminals share as
+usual. `comind status` shows `Sharing: OFF in this terminal`.
+
 ## Sensitive repositories
 
 - `comind auto-share off --repo` writes `"autoShare": "off"` to this repo's

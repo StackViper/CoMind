@@ -130,8 +130,9 @@ team always come from your token, never from tool input.
   hints send extracted keywords, never the prompt (`comind hints off` to
   disable).
 - You can review (`review` mode), disable (`off`, per repo or globally) and
-  delete (`/comind:context delete`) what is shared. Repositories that aren't
-  explicitly linked are never shared.
+  delete (`/comind:context delete`) what is shared. Start a terminal with
+  `COMIND_SHARE=off claude` and nothing is shared from it at all. Repositories
+  that aren't explicitly linked are never shared.
 - Team and project isolation is enforced by Postgres row-level security, not
   just application code. Non-members of a project cannot read its context,
   even teammates.

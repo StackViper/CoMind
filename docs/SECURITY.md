@@ -56,7 +56,10 @@
   and can be disabled. Audit logs record counts and entry ids, never
   questions.
 - Sharing is opt-out per repo or globally, has a review mode, and only applies
-  to repositories explicitly linked to a project.
+  to repositories explicitly linked to a project. `COMIND_SHARE=off` blocks
+  all sharing (automatic and manual) from one terminal, enforced in the hook,
+  the bridge and the CLI rather than left to the model. Claude is told to share
+  only when the Stop hook or the user asks.
 
 **Prompt injection**
 - Retrieved context is wrapped in `<comind_context … trust="untrusted">`
