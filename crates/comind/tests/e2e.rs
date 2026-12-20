@@ -23,6 +23,8 @@ const BIN: &str = env!("CARGO_BIN_EXE_comind");
 struct Dev {
     home: tempfile::TempDir,
     repo: tempfile::TempDir,
+    /// Extra environment of this developer's terminal, e.g. `COMIND_SHARE=off`.
+    env: Vec<(&'static str, &'static str)>,
 }
 
 impl Dev {
@@ -51,6 +53,7 @@ impl Dev {
         Dev {
             home: tempfile::tempdir().unwrap(),
             repo,
+            env: Vec::new(),
         }
     }
 
@@ -61,7 +64,9 @@ impl Dev {
             .env("COMIND_CREDENTIAL_STORE", "file")
             .env_remove("COMIND_TOKEN")
             .env_remove("COMIND_PROJECT")
-            .env_remove("CLAUDE_PROJECT_DIR");
+            .env_remove("COMIND_SHARE")
+            .env_remove("CLAUDE_PROJECT_DIR")
+            .envs(self.env.iter().copied());
         c
     }
 
@@ -115,7 +120,9 @@ impl Dev {
             .env("COMIND_CREDENTIAL_STORE", "file")
             .env("CLAUDE_PROJECT_DIR", self.repo.path())
             .env_remove("COMIND_TOKEN")
-            .env_remove("COMIND_PROJECT");
+            .env_remove("COMIND_PROJECT")
+            .env_remove("COMIND_SHARE")
+            .envs(self.env.iter().copied());
         ().serve(TokioChildProcess::new(cmd).unwrap())
             .await
             .expect("bridge starts")
@@ -477,4 +484,87 @@ async fn unconnected_machine_gets_a_setup_hint_only() {
     assert_eq!(res.is_error, Some(true));
     assert!(text.contains("not connected"));
     bridge.cancel().await.unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_terminal_with_sharing_off_sends_nothing(pool: PgPool) {
+    let server = spawn_server(pool.clone()).await;
+    let mut alice = Dev::new();
+    alice
+        .run(&[
+            "create-team",
+            "--server",
+            &server,
+            "--team",
+            "Acme",
+            "--name",
+            "Alice",
+            "--project",
+            "api",
+        ])
+        .await;
+    alice.env.push(("COMIND_SHARE", "off"));
+
+    // Claude is told at session start, and the Stop hook never asks to share.
+    let (out, _) = alice
+        .hook("session-start", alice.payload(json!({"source": "startup"})))
+        .await;
+    assert!(
+        stdout(&out).contains("sharing is turned off in this terminal"),
+        "{}",
+        stdout(&out)
+    );
+    for file in ["src/a.rs", "src/b.rs"] {
+        let abs = alice.repo.path().join(file);
+        std::fs::create_dir_all(abs.parent().unwrap()).unwrap();
+        std::fs::write(&abs, "// code").unwrap();
+        alice
+            .hook(
+                "post-tool-use",
+                alice.payload(json!({"tool_name": "Edit", "tool_input": {"file_path": abs}})),
+            )
+            .await;
+    }
+    let (out, _) = alice
+        .hook("stop", alice.payload(json!({"stop_hook_active": false})))
+        .await;
+    assert!(out.stdout.is_empty(), "no share prompt: {}", stdout(&out));
+
+    // Even if Claude tries, the bridge refuses; reading still works.
+    let a = alice.bridge().await;
+    let (res, text) = call(&a, "share_context", jwt_share_args("unused")).await;
+    assert_eq!(res.is_error, Some(true), "{text}");
+    assert!(text.contains("nothing was sent"), "{text}");
+    let (res, text) = call(&a, "list_teammates", json!({})).await;
+    assert_ne!(res.is_error, Some(true), "{text}");
+    a.cancel().await.unwrap();
+
+    // So does the CLI (what /comind:share runs), and status says so.
+    let out = alice
+        .cmd()
+        .args(["share", "--title", "Manual", "--summary", "Manual share"])
+        .output()
+        .await
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("COMIND_SHARE=off"));
+    assert!(
+        alice
+            .run(&["status"])
+            .await
+            .contains("OFF in this terminal")
+    );
+
+    let (entries,): (i64,) = sqlx::query_as("select count(*)::bigint from comind.context_entries")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(entries, 0, "nothing reached the server");
+
+    // The same machine in a normal terminal is asked to share as usual.
+    alice.env.clear();
+    let (out, _) = alice
+        .hook("stop", alice.payload(json!({"stop_hook_active": false})))
+        .await;
+    assert!(stdout(&out).contains("share_context"), "{}", stdout(&out));
 }

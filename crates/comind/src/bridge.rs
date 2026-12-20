@@ -38,6 +38,8 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(20);
 const NOT_CONNECTED: &str = "CoMind is not connected to a team on this machine. Tell the user they can run \
 /comind:join <invite-link> <their name> (or /comind:create-team) to enable team context. Continue the task without it.";
 
+const SHARE_OFF: &str = "CoMind: sharing is turned off in this terminal (COMIND_SHARE=off), so nothing was sent. \
+     Tell the user; do not retry. To share from here, start Claude Code in a terminal without COMIND_SHARE=off.";
 const SHARE_DESCRIPTION: &str = "Publish a concise, structured summary of completed work (feature, fix, decision, API \
 change) so teammates' coding agents can retrieve it later. Call once per meaningful unit of work, not for trivial edits. \
 Include what changed and why, key decisions with rationale, files, API changes, limitations and pending work. Never \
@@ -176,6 +178,9 @@ impl Bridge {
         &self,
         Parameters(input): Parameters<BridgeShareContextInput>,
     ) -> Result<CallToolResult, ErrorData> {
+        if config::share_off_here() {
+            return Ok(text_result(SHARE_OFF, true));
+        }
         let project_id = match self.project(input.project_id.clone()) {
             Ok(p) => p,
             Err(r) => return Ok(r),

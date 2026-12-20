@@ -198,9 +198,38 @@ pub fn find_repo_config(start: &Path, stop: Option<&Path>) -> Option<(PathBuf, R
     None
 }
 
+/// Set `COMIND_SHARE=off` in a terminal and nothing is shared from Claude Code sessions
+/// started there: the Stop hook never asks, and the bridge and `comind share` refuse.
+/// Reading teammates' context still works.
+pub const SHARE_ENV: &str = "COMIND_SHARE";
+
+pub fn share_off(value: Option<&str>) -> bool {
+    value.is_some_and(|v| {
+        matches!(
+            v.trim().to_lowercase().as_str(),
+            "off" | "0" | "false" | "no"
+        )
+    })
+}
+
+/// True when this process (and so this terminal's Claude Code session) has sharing turned off.
+pub fn share_off_here() -> bool {
+    share_off(std::env::var(SHARE_ENV).ok().as_deref())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn share_env_turns_sharing_off() {
+        for v in ["off", "OFF", " 0 ", "false", "no"] {
+            assert!(share_off(Some(v)), "{v}");
+        }
+        for v in [None, Some(""), Some("on"), Some("1"), Some("auto")] {
+            assert!(!share_off(v), "{v:?}");
+        }
+    }
 
     #[test]
     fn server_urls_require_https_for_remote_hosts() {

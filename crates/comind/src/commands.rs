@@ -235,6 +235,7 @@ pub async fn status(json: bool) -> Result<()> {
                 "project": resolved.as_ref().map(|r| serde_json::json!({"reference": r.reference, "source": r.source})),
                 "auto_share": resolved.as_ref().and_then(|r| r.auto_share).unwrap_or(cfg.auto_share).as_str(),
                 "prompt_hints": cfg.prompt_hints, "credential_store": Store::current().describe(),
+                "sharing_off_in_this_terminal": config::share_off_here(),
             }))?
         );
         return Ok(());
@@ -288,6 +289,11 @@ pub async fn status(json: bool) -> Result<()> {
             ""
         }
     );
+    if config::share_off_here() {
+        println!(
+            "Sharing:       OFF in this terminal (COMIND_SHARE=off); nothing is shared from here"
+        );
+    }
     println!(
         "Prompt hints:  {}",
         if cfg.prompt_hints {
@@ -511,6 +517,9 @@ pub async fn share(
     tags: Vec<String>,
     project: Option<String>,
 ) -> Result<()> {
+    if config::share_off_here() {
+        bail!("sharing is turned off in this terminal (COMIND_SHARE=off); nothing was sent");
+    }
     let (cfg, api) = session()?;
     let project_id = project_or_linked(&cfg, project)?;
     let dir = cwd();

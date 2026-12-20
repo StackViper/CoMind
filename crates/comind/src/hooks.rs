@@ -117,6 +117,19 @@ pub async fn run(event: &str) {
     }
 }
 
+/// Told to Claude at session start in terminals started with `COMIND_SHARE=off`.
+const SHARE_OFF_NOTE: &str = "CoMind sharing is turned off in this terminal (COMIND_SHARE=off): do not call \
+     share_context. If the user asks to share, tell them sharing is off in this terminal. Reading teammates' \
+     context still works.";
+
+fn with_share_note(text: String) -> String {
+    if config::share_off_here() {
+        format!("{text}\n\n{SHARE_OFF_NOTE}")
+    } else {
+        text
+    }
+}
+
 async fn session_start(input: &HookInput) -> Result<(), String> {
     state::prune();
     let dir = input.dir();
@@ -146,7 +159,7 @@ async fn session_start(input: &HookInput) -> Result<(), String> {
             ))
             .await
         {
-            Ok(d) => emit_context("SessionStart", &format_digest(&d)),
+            Ok(d) => emit_context("SessionStart", &with_share_note(format_digest(&d))),
             Err(e) if e.is_network() => emit_context(
                 "SessionStart",
                 "CoMind: the team server is unreachable right now, so shared team context is unavailable this session. \
@@ -351,6 +364,9 @@ fn effective_mode(cfg: &LocalConfig, resolved: &Resolved) -> AutoShare {
 async fn stop(input: &HookInput) -> Result<(), String> {
     if input.stop_hook_active == Some(true) {
         return Ok(()); // Claude is already continuing because of a stop hook; never loop.
+    }
+    if config::share_off_here() {
+        return Ok(()); // COMIND_SHARE=off in this terminal.
     }
     let Some(conn) = connection() else {
         return Ok(());
