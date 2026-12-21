@@ -17,7 +17,7 @@ never surface errors in the session.
 | Server unreachable in session-start note | Check `curl <server>/health`; on Railway check deploy logs and `DATABASE_URL`. Work continues normally meanwhile. |
 | Stop hook never asks to share | Needs `COMIND_SHARE` unset in that terminal, auto-share on (`comind auto-share`), a linked repo, ≥ 2 newly edited files or a new commit, the 15-min cooldown elapsed, and a reachable server. Tune `min_files_for_share` / `share_cooldown_minutes` in `~/.config/comind/config.json`. |
 | Stop hook asks too often | Raise `share_cooldown_minutes`, use `review` mode, or `off` for that repo. |
-| `ask_teammate` returns `not_found` but the entry exists | Search is keyword-based: ask with the terms the entry uses (feature names, file names, tags), or browse with `comind context list --project <p>`. |
+| `ask_teammate` returns `not_found` but the entry exists | Search is keyword-based: ask with the terms the entry uses (feature names, file names, tags), ask with no topic ("what has alice shared?") for their newest entries, or browse with `comind context list --project <p>`. |
 | Server fails: `permission denied to set role "comind_app"` | The DB role the server connects as is not a member of `comind_app`. Run `grant comind_app to <role>;` (the migration grants it to the migrating role). |
 | Supabase pooler errors about prepared statements | You're on the transaction pooler (6543): set `DB_STATEMENT_CACHE=false`, or use the session pooler (5432). |
 | `cargo test` can't connect to Postgres | Start it: `docker compose up -d` (or `docker-compose up -d`); tests use `postgres://comind:comind@127.0.0.1:54329/comind` unless `DATABASE_URL` is set. |
