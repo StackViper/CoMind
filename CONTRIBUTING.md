@@ -39,6 +39,20 @@ cargo test --workspace --locked     # needs the dev Postgres (DATABASE_URL defau
 
 If you change the plugin, also run `claude plugin validate ./plugin`.
 
+### What the tests cover
+
+| Suite | Real | Simulated |
+|---|---|---|
+| `comind-core` unit tests (25) | Redaction, keywords, validation, formatting | — |
+| `comind-server/tests/rls.rs` (5) | Postgres 17, raw SQL as `comind_app` | — |
+| `comind-server/tests/services.rs` (9) | Postgres 17, all services | — |
+| `comind-server/tests/http.rs` (2) | Live HTTP server, REST, two rmcp MCP clients plus an outsider | — |
+| `comind/tests/e2e.rs` (4) | Real `comind` binary: CLI, hooks fed Claude Code hook JSON, stdio bridge spawned like Claude Code does, live server and Postgres | The model's decisions: the test calls the tools the hooks and skill direct Claude to call |
+| Client and server unit tests (23) | Stop-hook decisions, config, credentials, git, rate limiter, tokens | — |
+
+Running the same scenario inside real Claude Code sessions (which uses model
+API credits) is described in [docs/WORKFLOWS.md](docs/WORKFLOWS.md#verify-with-real-claude-code).
+
 ## Where things live
 
 | Path | What to change there |
