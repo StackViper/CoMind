@@ -13,6 +13,7 @@
 #   COMIND_WATCH_DIR     folder the agent may read (default: $HOME/Projects, else $HOME)
 #   COMIND_WATCH_POLICY  policy file (default: ~/.config/comind/watcher-policy.md; created on first run)
 #   COMIND_WATCH_MODEL   Claude model for the watcher (default: Claude Code's default)
+#   COMIND_WATCH_DENY    files the agent may never read (default: .env*, *secret*, keys, .aws, .ssh, credentials)
 #   COMIND_WATCH_LOG     log file (default: ~/.config/comind/logs/watcher.log)
 #   COMIND_BIN, COMIND_WATCH_CLAUDE   paths to `comind` and `claude`
 set -eu
@@ -26,6 +27,8 @@ LOG="${COMIND_WATCH_LOG:-$CONFIG_DIR/logs/watcher.log}"
 COMIND="${COMIND_BIN:-comind}"
 CLAUDE="${COMIND_WATCH_CLAUDE:-claude}"
 T="mcp__plugin_comind_comind"
+# Files the agent must never open, even inside COMIND_WATCH_DIR (Read rules also cover Grep and Glob).
+DENIED="${COMIND_WATCH_DENY:-Read(**/.env*),Read(**/*secret*),Read(**/*.pem),Read(**/*.key),Read(**/id_rsa*),Read(**/id_ed25519*),Read(**/.aws/**),Read(**/.ssh/**),Read(**/*credentials*),Read(**/*.tfstate*)}"
 ALLOWED="${T}__check_request,${T}__answer_request,${T}__list_requests,${T}__ask_teammate,${T}__list_teammates"
 
 mkdir -p "$(dirname "$LOG")"
@@ -67,6 +70,8 @@ notify() {
   printf '%s  %s: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" >>"$LOG"
 }
 
+# handle() runs inside `while read` loops whose stdin is the event stream: every command in it
+# must read from /dev/null, or it would swallow the next request.
 handle() {
   id="$1"
   case "$id" in
@@ -91,11 +96,12 @@ If you cannot find the answer, say so in the answer and suggest who might know; 
     "$CLAUDE" -p "$prompt" \
       --tools "Read,Grep,Glob" \
       --allowedTools "Read,Grep,Glob,$ALLOWED" \
+      --disallowedTools "$DENIED" \
       --permission-mode dontAsk \
       ${COMIND_WATCH_MODEL:+--model "$COMIND_WATCH_MODEL"}
-  ) >>"$LOG" 2>&1 || notify "CoMind watcher" "Claude failed on a request from @$from; see $LOG"
+  ) </dev/null >>"$LOG" 2>&1 || notify "CoMind watcher" "Claude failed on a request from @$from; see $LOG"
 
-  status=$("$COMIND" requests show "$id" --json 2>>"$LOG" | jq -r '.status // empty' || true)
+  status=$("$COMIND" requests show "$id" --json </dev/null 2>>"$LOG" | jq -r '.status // empty' || true)
   case "$status" in
     pending_approval)
       notify "CoMind: approval needed" "@$from is waiting. Review: comind requests show $id" ;;

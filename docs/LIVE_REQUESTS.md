@@ -53,7 +53,7 @@ it declines.
 |---|---|
 | Built-in tools | `Read`, `Grep`, `Glob` only (`--tools`). No shell, no edits, no web. |
 | MCP tools | `check_request`, `answer_request`, `list_requests`, `ask_teammate`, `list_teammates`. Every other tool is refused (`--permission-mode dontAsk`), including other MCP servers you have connected. |
-| Files | It runs in `COMIND_WATCH_DIR`. Keep that to your work repositories. |
+| Files | It runs in `COMIND_WATCH_DIR`. Keep that to your work repositories. `.env*`, `*secret*`, `*credentials*`, keys, `.pem`, `.aws`, `.ssh` and Terraform state are denied even there (`COMIND_WATCH_DENY`). |
 | Approval | It can hold an answer (`needs_approval`) but cannot release it. Only the REST decision endpoint can, and there is no MCP tool for it. |
 
 ### Approving
