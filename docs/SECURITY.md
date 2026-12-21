@@ -55,9 +55,11 @@
 - No conversations are uploaded. Prompt hints send only extracted keywords,
   and can be disabled. Audit logs record counts and entry ids, never
   questions.
-- Sharing is opt-out per repo or globally, has a review mode, and only applies
-  to repositories explicitly linked to a project. `COMIND_SHARE=off` blocks
-  all sharing (automatic and manual) from one terminal, enforced in the hook,
+- Sharing asks first by default (review mode: Claude shows the draft and
+  shares only if the user agrees), can be made fully automatic or turned off
+  per repo or globally, and only applies to repositories explicitly linked to
+  a project. `COMIND_SHARE=off` makes one terminal send nothing on its own: no
+  sharing (automatic or manual) and no prompt keywords, enforced in the hooks,
   the bridge and the CLI rather than left to the model. Claude is told to share
   only when the Stop hook or the user asks.
 

@@ -5,7 +5,7 @@ argument-hint: on | off | review [--repo]
 Arguments: $ARGUMENTS
 
 - `on`: after meaningful work the agent shares a summary automatically.
-- `review`: the agent drafts the summary and asks the user before sharing.
+- `review` (the default): the agent drafts the summary and asks the user before sharing.
 - `off`: nothing is shared automatically (manual `/comind:share` still works).
 - `--repo`: apply only to this repository (writes `autoShare` to `.comind.json`).
 

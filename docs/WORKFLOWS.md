@@ -49,11 +49,11 @@ authentication architecture."
 
 `crates/comind/tests/e2e.rs` runs exactly this sequence with the real binary.
 
-## Review before sharing
+## Review before sharing (the default)
 
-`/comind:auto-share review` (or `comind auto-share review`). When work is done,
-Claude drafts the summary, shows it to you and only calls `share_context` if
-you agree.
+When work is done, Claude drafts the summary, shows it to you and only calls
+`share_context` if you agree. To share without being asked, run
+`/comind:auto-share on` (or `comind auto-share auto`); `review` switches back.
 
 ## A terminal that never shares
 
@@ -63,10 +63,12 @@ Start Claude Code with sharing turned off for that terminal only:
 COMIND_SHARE=off claude        # or: export COMIND_SHARE=off
 ```
 
-Nothing is shared from sessions started there: the Stop hook never asks,
-`share_context` and `comind share` refuse, and Claude is told at session start.
-Reading teammates' context still works, and your other terminals share as
-usual. `comind status` shows `Sharing: OFF in this terminal`.
+Nothing is sent from sessions started there on their own: the Stop hook never
+asks, `share_context` and `comind share` refuse, prompts are not checked for
+related team context (no keywords leave), and Claude is told at session start.
+Claude can still look up teammates' context when a task needs it, and your
+other terminals work as usual. `comind status` shows `Sharing: OFF in this
+terminal`.
 
 ## Sensitive repositories
 

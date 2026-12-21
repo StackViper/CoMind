@@ -14,7 +14,7 @@ Legend: ✅ done and tested · 🟡 done, not verifiable here · ⬜ not started
 | 7 End-to-end | ✅ | `crates/comind/tests/e2e.rs`: JWT scenario with real binary, hooks and stdio bridge, ending with member removal; offline behaviour; unconnected machine; a `COMIND_SHARE=off` terminal sends nothing |
 | 8 Deploy + docs | 🟡 | Dockerfile, `railway.json`, CI and release workflows, full docs. The local `docker build` compiled the server but Docker Desktop's storage failed while committing the layer (host disk nearly full), so the image is verified by the CI `docker` job instead. Railway/Supabase deployment and the first GitHub release need the maintainer's accounts. |
 
-Total: 67 automated tests, passing on PostgreSQL 17 (docker-compose) and PostgreSQL 14 (Homebrew); `cargo clippy --workspace --all-targets -D warnings` clean.
+Total: 68 automated tests, passing on PostgreSQL 17 (docker-compose) and PostgreSQL 14 (Homebrew); `cargo clippy --workspace --all-targets -D warnings` clean.
 
 ## Acceptance checklist (spec §11)
 

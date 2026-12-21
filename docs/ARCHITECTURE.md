@@ -115,8 +115,10 @@ any MCP client can use directly with a bearer header.
    `min_files_for_share` (default 2) unhandled files or a new commit exist,
    the cooldown (default 15 min) has passed, and `/health` answers within
    1.5 s.
-3. If so, it blocks the stop once with instructions to call `share_context`
-   with a structured summary, or to skip trivial work. Claude writes the
+3. If so, it blocks the stop once with instructions to draft a structured
+   summary, show it to the user and call `share_context` only if they agree
+   (review mode, the default), or in `auto` mode to call `share_context`
+   directly; trivial work is skipped either way. Claude writes the
    summary itself, so no extra model API keys are needed. `stop_hook_active`
    plus the hook's own per-session state guarantee it never loops.
 4. The bridge validates, redacts, adds git metadata and forwards the call.

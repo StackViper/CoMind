@@ -28,9 +28,11 @@ Claude Code ──(Stop hook)──▶ share_context  Claude Code ◀──(prom
                          └───────────────────┘ files, branch, commits, URI
 ```
 
-- **Automatic sharing**: a `Stop` hook notices meaningful unshared work (edited
-  files or new commits) and asks Claude to publish one structured summary, or
-  to draft it for your review. You can turn it off.
+- **Automatic sharing, with your OK**: a `Stop` hook notices meaningful
+  unshared work (edited files or new commits) and has Claude draft one
+  structured summary. By default Claude shows it to you and shares only if you
+  agree; `comind auto-share auto` skips the question, `off` stops it, and
+  `COMIND_SHARE=off` makes one terminal send nothing at all.
 - **Automatic retrieval**: the session-start digest and a per-prompt hint (only
   keywords leave your machine) point Claude at relevant teammate context; a
   skill tells it to check the repo first, ask one specific question, verify and
@@ -88,8 +90,9 @@ link so every teammate resolves the same project:
 /comind:join https://your-comind-server/join/CM-7KQ2-9XHD "Bob"
 ```
 
-That's it. Developer A's agent shares context as it finishes work; Developer
-B's agent pulls it in when a task needs it, even while A is offline.
+That's it. When Developer A's agent finishes a piece of work it drafts a
+summary and, once A agrees, shares it; Developer B's agent pulls it in when a
+task needs it, even while A is offline.
 
 ## Using it
 
