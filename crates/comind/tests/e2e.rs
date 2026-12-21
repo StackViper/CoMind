@@ -221,12 +221,7 @@ async fn jwt_acceptance_scenario(pool: PgPool) {
             "api",
         ])
         .await;
-    let invite = out.lines().find_map(|l| {
-        l.split("/comind:join ")
-            .nth(1)
-            .map(|s| s.split_whitespace().next().unwrap().to_string())
-    });
-    let invite = invite.expect("invite link printed");
+    let invite = invite_link(&out);
     assert!(out.contains("Linked"), "{out}");
     let out = bob.run(&["join", &invite, "--name", "Bob"]).await;
     assert!(
@@ -275,12 +270,8 @@ async fn jwt_acceptance_scenario(pool: PgPool) {
     let decision: Value =
         serde_json::from_slice(&out.stdout).expect("stop hook asks Claude to share");
     assert_eq!(decision["decision"], "block");
-    assert!(
-        decision["reason"]
-            .as_str()
-            .unwrap()
-            .contains("share_context")
-    );
+    let reason = decision["reason"].as_str().unwrap();
+    assert!(reason.contains("share_context"), "{reason}");
 
     // Claude (simulated) follows the instruction and calls share_context through the bridge.
     let secret = ["Zq8", "LkP9vXw4Tn7Bm3Yc6Hd1Fs5Gj0"].concat();
@@ -486,11 +477,23 @@ async fn unconnected_machine_gets_a_setup_hint_only() {
     bridge.cancel().await.unwrap();
 }
 
+/// The invite link `create-team` prints for teammates.
+fn invite_link(create_team_output: &str) -> String {
+    create_team_output
+        .lines()
+        .find_map(|l| {
+            l.split("/comind:join ")
+                .nth(1)
+                .map(|s| s.split_whitespace().next().unwrap().to_string())
+        })
+        .expect("invite link printed")
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_terminal_with_sharing_off_sends_nothing(pool: PgPool) {
     let server = spawn_server(pool.clone()).await;
     let mut alice = Dev::new();
-    alice
+    let out = alice
         .run(&[
             "create-team",
             "--server",
@@ -503,6 +506,21 @@ async fn a_terminal_with_sharing_off_sends_nothing(pool: PgPool) {
             "api",
         ])
         .await;
+    // A teammate has shared something Alice's prompts would match.
+    let bob = Dev::new();
+    bob.run(&["join", &invite_link(&out), "--name", "Bob"])
+        .await;
+    bob.run(&[
+        "share",
+        "--title",
+        "JWT refresh token rotation",
+        "--summary",
+        "Refresh tokens rotate on every use.",
+        "--tag",
+        "auth",
+    ])
+    .await;
+    let prompt = json!({"prompt": "How does the JWT refresh token rotation work here?"});
     alice.env.push(("COMIND_SHARE", "off"));
 
     // Claude is told at session start, and the Stop hook never asks to share.
@@ -530,6 +548,12 @@ async fn a_terminal_with_sharing_off_sends_nothing(pool: PgPool) {
         .await;
     assert!(out.stdout.is_empty(), "no share prompt: {}", stdout(&out));
 
+    // Prompts are not scanned either: no keywords leave this terminal.
+    let (out, _) = alice
+        .hook("user-prompt", alice.payload(prompt.clone()))
+        .await;
+    assert!(out.stdout.is_empty(), "no prompt hint: {}", stdout(&out));
+
     // Even if Claude tries, the bridge refuses; reading still works.
     let a = alice.bridge().await;
     let (res, text) = call(&a, "share_context", jwt_share_args("unused")).await;
@@ -555,14 +579,23 @@ async fn a_terminal_with_sharing_off_sends_nothing(pool: PgPool) {
             .contains("OFF in this terminal")
     );
 
-    let (entries,): (i64,) = sqlx::query_as("select count(*)::bigint from comind.context_entries")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(entries, 0, "nothing reached the server");
+    let (entries,): (i64,) = sqlx::query_as(
+        "select count(*)::bigint from comind.context_entries e
+         join comind.users u on u.id = e.author_id where u.display_name = 'Alice'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(entries, 0, "nothing of Alice's reached the server");
 
     // The same machine in a normal terminal is asked to share as usual.
     alice.env.clear();
+    let (out, _) = alice.hook("user-prompt", alice.payload(prompt)).await;
+    assert!(
+        stdout(&out).contains("JWT refresh token rotation"),
+        "{}",
+        stdout(&out)
+    );
     let (out, _) = alice
         .hook("stop", alice.payload(json!({"stop_hook_active": false})))
         .await;

@@ -291,15 +291,17 @@ pub async fn status(json: bool) -> Result<()> {
     );
     if config::share_off_here() {
         println!(
-            "Sharing:       OFF in this terminal (COMIND_SHARE=off); nothing is shared from here"
+            "Sharing:       OFF in this terminal (COMIND_SHARE=off); nothing is shared and prompts are not checked"
         );
     }
     println!(
         "Prompt hints:  {}",
-        if cfg.prompt_hints {
-            "on (keywords only)"
-        } else {
+        if !cfg.prompt_hints {
             "off"
+        } else if config::share_off_here() {
+            "off in this terminal (COMIND_SHARE=off)"
+        } else {
+            "on (keywords only)"
         }
     );
     println!("Token store:   {}", Store::current().describe());

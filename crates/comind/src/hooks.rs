@@ -120,7 +120,8 @@ pub async fn run(event: &str) {
 /// Told to Claude at session start in terminals started with `COMIND_SHARE=off`.
 const SHARE_OFF_NOTE: &str = "CoMind sharing is turned off in this terminal (COMIND_SHARE=off): do not call \
      share_context. If the user asks to share, tell them sharing is off in this terminal. Reading teammates' \
-     context still works.";
+     context still works, but prompts here are not checked for related team context, so call ask_teammate \
+     yourself when a task needs it.";
 
 fn with_share_note(text: String) -> String {
     if config::share_off_here() {
@@ -221,7 +222,8 @@ async fn user_prompt(input: &HookInput) -> Result<(), String> {
     let Some(conn) = connection() else {
         return Ok(());
     };
-    if !conn.cfg.prompt_hints {
+    // A terminal with sharing off sends nothing on its own, not even keywords.
+    if !conn.cfg.prompt_hints || config::share_off_here() {
         return Ok(());
     }
     let Some(terms) = input.prompt.as_deref().and_then(hint_terms) else {
