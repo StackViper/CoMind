@@ -388,6 +388,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "comind-core",
+ "futures-util",
  "http",
  "rand",
  "reqwest",

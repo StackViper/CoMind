@@ -6,6 +6,7 @@ mod commands;
 mod config;
 mod credentials;
 mod hooks;
+mod live;
 mod project;
 mod state;
 
@@ -151,6 +152,24 @@ enum Cmd {
     },
     /// Turn prompt-keyword hints on or off.
     Hints { state: String },
+    /// Stream live events (new requests, answers, shared context) as JSON lines on stdout.
+    /// Pipe it into a watcher; see plugin/scripts/comind-watcher.
+    Watch {
+        /// Only context events for this project (requests always come through).
+        #[arg(long)]
+        project: Option<String>,
+        /// Also show events you caused.
+        #[arg(long)]
+        include_mine: bool,
+        /// Only requests and their answers, no shared-context events.
+        #[arg(long)]
+        requests_only: bool,
+    },
+    /// Live requests between teammates' agents: inbox, answers and approvals.
+    Requests {
+        #[command(subcommand)]
+        command: RequestsCmd,
+    },
     /// Revoke this machine's agent token and forget it.
     Logout,
     /// Print an Authorization header as JSON (for MCP clients with a headers helper).
@@ -202,6 +221,67 @@ enum ContextCmd {
     },
     Delete {
         id: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum RequestsCmd {
+    /// Requests sent to you (or by you with --sent).
+    List {
+        #[arg(long)]
+        sent: bool,
+        /// open, pending_approval, answered or declined.
+        #[arg(long)]
+        status: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// One request, optionally waiting for its answer.
+    Show {
+        id: String,
+        /// Seconds to wait for an answer (max 120).
+        #[arg(long)]
+        wait: Option<u32>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Ask a teammate's agent something and wait for the answer.
+    Send {
+        teammate: String,
+        question: String,
+        #[arg(long)]
+        context: Option<String>,
+        #[arg(long)]
+        project: Option<String>,
+        /// Seconds to wait for an answer (max 120).
+        #[arg(long, default_value_t = 60)]
+        wait: u32,
+    },
+    /// Answer a request sent to you.
+    Answer {
+        id: String,
+        answer: String,
+        /// Hold it for approval instead of sending it.
+        #[arg(long)]
+        needs_approval: bool,
+        #[arg(long)]
+        reason: Option<String>,
+        #[arg(long)]
+        decline: bool,
+    },
+    /// Release an answer your agent held for approval (optionally reworded).
+    Approve {
+        id: String,
+        /// Send this instead of the drafted answer.
+        #[arg(long)]
+        answer: Option<String>,
+    },
+    /// Refuse an answer your agent held for approval.
+    Deny {
+        id: String,
+        /// What the teammate is told.
+        #[arg(long)]
+        reason: Option<String>,
     },
 }
 
@@ -295,6 +375,31 @@ async fn main() {
             "on" => commands::hints(true),
             "off" => commands::hints(false),
             _ => Err(anyhow::anyhow!("expected on or off")),
+        },
+        Cmd::Watch {
+            project,
+            include_mine,
+            requests_only,
+        } => live::watch(project, include_mine, requests_only).await,
+        Cmd::Requests { command } => match command {
+            RequestsCmd::List { sent, status, json } => live::list(sent, status, json).await,
+            RequestsCmd::Show { id, wait, json } => live::show(&id, wait, json).await,
+            RequestsCmd::Send {
+                teammate,
+                question,
+                context,
+                project,
+                wait,
+            } => live::send(teammate, question, context, project, wait).await,
+            RequestsCmd::Answer {
+                id,
+                answer,
+                needs_approval,
+                reason,
+                decline,
+            } => live::answer(&id, answer, needs_approval, reason, decline).await,
+            RequestsCmd::Approve { id, answer } => live::decide(&id, true, answer).await,
+            RequestsCmd::Deny { id, reason } => live::decide(&id, false, reason).await,
         },
         Cmd::Logout => commands::logout().await,
         Cmd::Headers => commands::headers(),

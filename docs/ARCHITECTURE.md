@@ -5,11 +5,12 @@ publishes concise, structured summaries of completed work; teammates' agents
 retrieve them later when they hit a gap in local knowledge. Claude Code is the
 first integration.
 
-> **Asynchronous, not live.** CoMind is a shared, searchable notebook of
-> project context. `ask_teammate` searches what a teammate's agent *already
-> published*. It never messages a running Claude Code session, and the
-> teammate does not need to be online. Live agent-to-agent messaging is a
-> future extension (see "Extension points").
+> **Two modes.** `ask_teammate` searches a shared notebook of what
+> teammates' agents *already published*; it messages nobody and works while
+> they are offline. `request_teammate` asks a teammate's agent *live*: the
+> request is pushed over Server-Sent Events to their watcher, which answers,
+> holds the answer for its owner's approval, or declines. See
+> [LIVE_REQUESTS.md](LIVE_REQUESTS.md).
 
 ## Components
 
@@ -28,6 +29,9 @@ first integration.
                  ┌──────────────────────────────────────────────────────────┐
                  │ comind-server (Rust: axum + rmcp), e.g. on Railway       │
                  │  /mcp     share_context · ask_teammate · list_teammates  │
+                 │           request_teammate · check_request ·             │
+                 │           answer_request · list_requests                 │
+                 │  /api/v1/events  SSE stream (requests, shared context)   │
                  │  /api/v1  teams, join, invites, projects, digest, hints, │
                  │           ask/share (CLI), context, members, logout      │
                  │  services → transaction as role comind_app (RLS)         │
@@ -151,6 +155,7 @@ any MCP client can use directly with a bearer header.
 | `agents` | One per agent install: token hash and prefix, client type, last seen, revoked |
 | `invite_codes` | Hashed code, team, project scope, role, max uses, expiry, revocation |
 | `context_entries` | Structured context, content hash, title key, version, redaction count, injection flags, `tsvector`, soft delete |
+| `agent_requests` | Live requests: team, optional project, sender, recipient, question, context, status (`open`, `pending_approval`, `answered`, `declined`), held draft, answer, flags. Visible only to sender and recipient; only the recipient updates, and only answer-side columns |
 | `audit_logs` | Actor, agent, action, target, metadata |
 
 `anon`/`authenticated` (Supabase Data API roles) get no access to the schema.
@@ -179,8 +184,8 @@ under an advisory lock.
 | Future feature | Seam in the current design |
 |---|---|
 | Vector / semantic search, hybrid ranking | `services::search` (`SearchQuery` → `SearchHit`) |
-| Real-time notifications, WebSockets, background workers | `events::ContextEventSink` (services already emit created/updated/deleted) |
-| Live agent-to-agent messaging, task delegation, A2A | New MCP tools and tables; agent registrations carry `client_type` and `last_seen_at` |
+| Real-time notifications across replicas | `events::ContextEventSink`: today `BroadcastSink` (in-process) feeds `GET /api/v1/events`; a LISTEN/NOTIFY sink would serve several replicas |
+| Task delegation (an agent doing work, not only answering) | `agent_requests` plus the watcher; would need a write-capable, sandboxed worker and its own approval step |
 | Codex, Cursor, Gemini CLI | Remote `/mcp` is client-agnostic; `client_type` enum; `comind headers` for headers helpers |
 | Web dashboard | REST API already covers teams, projects, context review |
 | Team knowledge graph | Entries keep files, commits, tags and author links |

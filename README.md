@@ -38,9 +38,10 @@ quietly does the opposite. CoMind is built around four ideas:
 1. **Summaries, not transcripts.** Conversations never leave your machine.
    When work is done, Claude writes the part a teammate would need, and you
    approve it before it's shared.
-2. **Pull, not push.** Nobody gets pinged. A teammate's agent looks up what it
-   needs when a task needs it, whether you're offline, on holiday or in another
-   time zone.
+2. **Agents ask agents, not people.** A teammate's agent looks up what it
+   needs in what you shared, or asks your agent directly with
+   `request_teammate`. Your watcher answers from your machine; you only step
+   in to approve what your policy says needs you.
 3. **Find it without asking.** Each session starts with a digest of who's on
    the team and what they shared. When a prompt touches a teammate's work,
    Claude gets a hint and fetches the details itself.
@@ -207,6 +208,10 @@ comind auto-share on                        # share without asking
 COMIND_SHARE=off claude                     # this terminal sends nothing at all
 comind invite --project api                 # a new invite link (owners and admins)
 comind remove-member bob                    # offboard someone; access ends at once
+comind requests send alice "…"              # ask alice's agent directly
+comind requests list --status pending_approval   # answers waiting for your approval
+comind requests approve <id>                # release a held answer (or: deny <id>)
+comind watch --requests-only                # live events as JSON lines (used by the watcher)
 comind doctor                               # find setup problems
 ```
 
@@ -219,6 +224,13 @@ Run `comind --help` for everything.
 | `share_context` | `project_id`\*, `title`, `summary`, `category`, `files`, `branch`\*, `commits`\*, `tags`, `details` (decisions + rationale, API changes, limitations, pending work, bugs fixed, findings), `repository`\* | `created` / `updated` / `duplicate`, entry URI, version, redactions, injection flags |
 | `ask_teammate` | `project_id`\*, `question`, `teammate` (optional, `*` = anyone), `category`, `limit` | `found` / `partial` / `not_found`, or `recent` (newest entries) for a question with no topic such as "what has Alice shared?"; entries with author, created/updated timestamps, URI, files, branch, commits, repository, relevance |
 | `list_teammates` | `project_id` (optional) | Teams, teammates, shared projects, agents, entry counts |
+| `request_teammate` | `teammate`, `question`, `context`, `project_id`\*, `wait_seconds` (≤120) | The teammate's agent's answer, or `open` / `pending_approval` with a request id |
+| `check_request` | `request_id`, `wait_seconds` | The request's status and answer |
+| `answer_request` | `request_id`, `answer`, `needs_approval`, `approval_reason`, `decline` | For the recipient: answer, hold for the owner's approval, or decline |
+| `list_requests` | `box` (`inbox`/`sent`), `status`, `limit` | Requests to or from you |
+
+Live requests, the watcher that answers them on your machine, and approvals:
+[docs/LIVE_REQUESTS.md](docs/LIVE_REQUESTS.md).
 
 \* Filled in automatically by the local bridge from the repository. Author and
 team always come from your token, never from tool input.
@@ -273,7 +285,7 @@ plugin/                Claude Code plugin: hooks, team-context skill, /comind:* 
 docs/                  architecture, deployment, workflows, security, troubleshooting
 ```
 
-68 automated tests run against real PostgreSQL, a live server and the real
+76 automated tests run against real PostgreSQL, a live server and the real
 `comind` binary fed Claude Code hook input. To run them, and to see what they
 cover, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -281,7 +293,6 @@ cover, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 - Semantic (vector) search alongside keywords
 - First-class setup for Codex, Cursor and Gemini CLI (the server already speaks plain MCP)
-- A notification when a teammate shares something related to your work
 - A web dashboard to browse and review shared context
 - Adding a second machine to the same account
 - A team knowledge graph built from the files, commits and tags in shared entries
@@ -292,6 +303,7 @@ The seams for these are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md
 
 - [Architecture](docs/ARCHITECTURE.md): components, flows, data model, limitations
 - [Deployment](docs/DEPLOYMENT.md): Supabase + Railway, self-hosting, releases
+- [Live requests](docs/LIVE_REQUESTS.md): agent-to-agent requests, the watcher, approvals
 - [Workflows](docs/WORKFLOWS.md): example sessions, review mode, sensitive repositories, offboarding
 - [Security](docs/SECURITY.md): threat model and controls
 - [Troubleshooting](docs/TROUBLESHOOTING.md)

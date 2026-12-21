@@ -41,13 +41,18 @@ pub fn default_agent_name() -> String {
 
 /// Authenticated client for the configured server.
 fn session() -> Result<(LocalConfig, Api)> {
+    session_with(TIMEOUT)
+}
+
+/// A signed-in API client whose calls may take up to `timeout` (for calls that wait on a teammate).
+pub(crate) fn session_with(timeout: Duration) -> Result<(LocalConfig, Api)> {
     let cfg = config::load();
     let server = cfg.server_url.clone().context(
         "not connected to a team; run `comind join <invite>` or `comind create-team` first",
     )?;
     let token = credentials::load_token(&server)
         .context("no agent token found; run `comind join <invite>` again")?;
-    Ok((cfg, Api::new(&server, Some(token), TIMEOUT)))
+    Ok((cfg, Api::new(&server, Some(token), timeout)))
 }
 
 fn persist_auth(server: &str, auth: &AuthResponse) -> Result<LocalConfig> {

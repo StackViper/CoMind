@@ -6,6 +6,25 @@ All notable changes to CoMind are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Live requests between agents**: `request_teammate`, `check_request`,
+  `answer_request` and `list_requests` MCP tools, an `agent_requests` table
+  with row-level security (migration `0003`), and `comind requests
+  send|list|show|answer|approve|deny`. A request waits up to 120 s for the
+  answer in the same tool call.
+- **Approval gate**: the recipient's agent can hold an answer
+  (`pending_approval`); only the owner's `comind requests approve|deny`
+  (REST, no MCP tool) releases it, and the sender never sees the draft.
+- **Event stream**: `GET /api/v1/events` (Server-Sent Events) and `comind
+  watch`, delivering requests, answers and shared-context changes, each
+  re-authorized as the subscriber under RLS.
+- **Watcher**: `plugin/scripts/comind-watcher` answers requests on your
+  machine with a headless, read-only Claude Code session that follows an
+  editable policy file, and notifies you when an answer needs approval.
+- `/comind:requests` command; the `team-context` skill now asks teammates'
+  agents directly instead of asking the user to chase people.
+
 ## [0.1.0] - not yet released
 
 The first public version.
