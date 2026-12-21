@@ -272,6 +272,8 @@ async fn jwt_acceptance_scenario(pool: PgPool) {
     assert_eq!(decision["decision"], "block");
     let reason = decision["reason"].as_str().unwrap();
     assert!(reason.contains("share_context"), "{reason}");
+    // New installs ask first: Claude shows the draft and shares only if the user agrees.
+    assert!(reason.contains("review mode"), "{reason}");
 
     // Claude (simulated) follows the instruction and calls share_context through the bridge.
     let secret = ["Zq8", "LkP9vXw4Tn7Bm3Yc6Hd1Fs5Gj0"].concat();

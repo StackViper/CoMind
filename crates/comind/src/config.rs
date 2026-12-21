@@ -12,8 +12,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum AutoShare {
-    #[default]
     Auto,
+    /// The default: Claude drafts the summary and shares only after the user agrees.
+    #[default]
     Review,
     Off,
 }
@@ -63,7 +64,7 @@ impl Default for LocalConfig {
             user_id: None,
             agent_id: None,
             display_name: None,
-            auto_share: AutoShare::Auto,
+            auto_share: AutoShare::Review,
             prompt_hints: true,
             min_files_for_share: 2,
             share_cooldown_minutes: 15,
