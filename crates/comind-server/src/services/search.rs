@@ -71,6 +71,37 @@ pub async fn search(
     .await
 }
 
+/// Newest entries, for questions that name no topic ("what has Shivam shared?").
+/// Hits carry no rank or matched terms.
+pub async fn recent(
+    conn: &mut PgConnection,
+    project_id: Uuid,
+    author_id: Option<Uuid>,
+    exclude_author: Option<Uuid>,
+    category: Option<&str>,
+    limit: i64,
+) -> Result<Vec<SearchHit>, sqlx::Error> {
+    sqlx::query_as(concat!(
+        "select ",
+        entry_columns!(),
+        ", 0::real as rank, 0::int as matched_terms",
+        entry_joins!(),
+        "where e.project_id = $1 and e.deleted_at is null
+           and ($2::uuid is null or e.author_id = $2)
+           and ($3::uuid is null or e.author_id <> $3)
+           and ($4::text is null or e.category = $4)
+         order by e.updated_at desc
+         limit $5"
+    ))
+    .bind(project_id)
+    .bind(author_id)
+    .bind(exclude_author)
+    .bind(category)
+    .bind(limit)
+    .fetch_all(conn)
+    .await
+}
+
 /// Number of entries matching at least the required coverage (used for "others have matches" hints).
 pub async fn count_relevant(
     conn: &mut PgConnection,

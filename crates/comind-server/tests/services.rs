@@ -193,6 +193,72 @@ async fn ask_finds_relevant_context_with_source_references(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn questions_without_a_topic_return_recent_entries(pool: PgPool) {
+    let state = common::state(pool).await;
+    let (alice, code) = common::create_team(&state, "Acme", "Alice", "api").await;
+    let bob = common::join(&state, &code, "Bob").await;
+    context::share(
+        &state,
+        &alice.principal,
+        common::share_input("api", common::jwt_draft()),
+    )
+    .await
+    .unwrap();
+
+    // Naming a teammate (in the question or as the filter) with no topic: their newest entries.
+    for (teammate, question) in [
+        (None, "What has Alice shared?"),
+        (None, "what is @alice working on lately"),
+        (Some("alice"), "what did you share"),
+    ] {
+        let res = context::ask(&state, &bob.principal, ask("api", teammate, question))
+            .await
+            .unwrap();
+        assert_eq!(res.status, AskStatus::Recent, "{question}");
+        assert_eq!(res.results.len(), 1, "{question}");
+        assert_eq!(
+            res.teammate.as_ref().and_then(|t| t.handle.as_deref()),
+            Some("alice")
+        );
+    }
+    let nothing = context::ask(
+        &state,
+        &bob.principal,
+        ask("api", None, "what has bob shared"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(nothing.status, AskStatus::NotFound);
+    assert!(nothing.note.contains("@bob"));
+
+    // With a topic it is a normal search; the name does not count as a keyword.
+    let topic = context::ask(
+        &state,
+        &bob.principal,
+        ask("api", None, "what did alice do about jwt auth"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(topic.status, AskStatus::Found);
+    assert!(topic.teammate.is_none());
+
+    // Prompt hints: naming a teammate, or the team, surfaces their newest entries,
+    // never your own, and nothing for prompts with neither a topic nor a name.
+    let terms = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
+    for (who, prompt, expected) in [
+        (&bob, "alice shared", 1),
+        (&bob, "teammates latest", 1),
+        (&alice, "teammates latest", 0),
+        (&bob, "show list", 0),
+    ] {
+        let hints = context::hints(&state, &who.principal, "api", &terms(prompt))
+            .await
+            .unwrap();
+        assert_eq!(hints.matches.len(), expected, "{prompt}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn hints_digest_and_teammates(pool: PgPool) {
     let state = common::state(pool).await;
     let (alice, code) = common::create_team(&state, "Acme", "Alice", "api").await;

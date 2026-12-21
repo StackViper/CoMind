@@ -277,6 +277,9 @@ pub enum AskStatus {
     Found,
     Partial,
     NotFound,
+    /// The question named no topic ("what has Shivam shared?"); results are
+    /// the most recent entries, not search matches.
+    Recent,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

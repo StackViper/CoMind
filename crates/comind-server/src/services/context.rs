@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use comind_core::keywords::{build_query_groups, is_browse_word, is_team_word};
 use comind_core::secrets::redact_serde;
 use comind_core::text::{sha256_hex, stable_json, title_key};
 use comind_core::untrusted::detect_injection;
@@ -316,6 +317,36 @@ fn find_teammate<'a>(members: &'a [MemberRow], who: &str) -> Option<&'a MemberRo
     }
 }
 
+/// Splits question keywords into the teammates they name (by handle or any
+/// part of their name) and the words that describe a topic. Words like
+/// "shared" or "latest" are neither.
+fn split_question<'a>(
+    members: &'a [MemberRow],
+    keywords: &[String],
+) -> (Vec<&'a MemberRow>, Vec<String>) {
+    let mut named: Vec<&MemberRow> = Vec::new();
+    let mut topic = Vec::new();
+    for k in keywords {
+        let mut is_name = false;
+        for m in members.iter().filter(|m| {
+            m.handle == *k
+                || m.display_name
+                    .to_lowercase()
+                    .split_whitespace()
+                    .any(|t| t == k)
+        }) {
+            is_name = true;
+            if !named.iter().any(|n| n.user_id == m.user_id) {
+                named.push(m);
+            }
+        }
+        if !is_name && !is_browse_word(k) {
+            topic.push(k.clone());
+        }
+    }
+    (named, topic)
+}
+
 fn view_with_score(hit: search::SearchHit) -> ContextEntryView {
     let mut view = hit.entry.into_view();
     view.relevance = Some(((hit.rank as f64) * 1000.0).round() / 1000.0);
@@ -337,75 +368,107 @@ pub async fn ask(
     let mut tx = user_tx(&state.pool, p.user_id).await?;
     let project = resolve_project(&mut tx, p, &input.project_id, true).await?;
 
-    let teammate = match &query.teammate {
-        Some(who) => {
-            let members = team_members(&mut tx, project.team_id).await?;
-            let m = find_teammate(&members, who).ok_or_else(|| {
-                AppError::NotFound(format!(
-                    "no teammate '{who}' in team {}; known handles: {}",
-                    project.team_slug,
-                    members
-                        .iter()
-                        .map(|m| m.handle.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ))
-            })?;
-            Some(AuthorRef {
-                user_id: m.user_id.to_string(),
-                handle: Some(m.handle.clone()),
-                display_name: m.display_name.clone(),
-            })
-        }
+    let members = team_members(&mut tx, project.team_id).await?;
+    let explicit = match &query.teammate {
+        Some(who) => Some(find_teammate(&members, who).ok_or_else(|| {
+            AppError::NotFound(format!(
+                "no teammate '{who}' in team {}; known handles: {}",
+                project.team_slug,
+                members
+                    .iter()
+                    .map(|m| m.handle.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ))
+        })?),
         None => None,
     };
-    let author_id = teammate
-        .as_ref()
-        .map(|t| Uuid::parse_str(&t.user_id).expect("uuid from db"));
 
-    let (keywords, groups) = search::plan(&query.question);
-    let hits = search::search(
-        &mut tx,
-        &SearchQuery {
-            project_id: project.id,
-            groups: &groups,
-            author_id,
-            category: query.category.map(|c| c.as_str()),
-            limit: query.limit as i64,
-        },
-    )
-    .await?;
-    let need = required_coverage(groups.len());
-    let strong = hits.first().is_some_and(|h| h.matched_terms >= need);
-    let other_matches = if hits.is_empty() && author_id.is_some() {
-        search::count_relevant(&mut tx, project.id, &groups).await?
-    } else {
-        0
-    };
+    let (keywords, _) = search::plan(&query.question);
+    let (named, topic) = split_question(&members, &keywords);
+    // A question with no topic ("what has Shivam shared?") gets the newest
+    // entries, by the teammate it names if it names exactly one.
+    let browse = topic.is_empty();
+    let member = explicit.or(match named.as_slice() {
+        [only] if browse => Some(*only),
+        _ => None,
+    });
+    let teammate = member.map(|m| AuthorRef {
+        user_id: m.user_id.to_string(),
+        handle: Some(m.handle.clone()),
+        display_name: m.display_name.clone(),
+    });
+    let author_id = member.map(|m| m.user_id);
+    let category = query.category.map(|c| c.as_str());
+    let limit = query.limit as i64;
 
-    let (status, note) = if groups.is_empty() {
-        (
-            AskStatus::NotFound,
-            "The question contained no searchable keywords; ask a more specific question."
-                .to_string(),
-        )
-    } else if hits.is_empty() {
-        let note = if other_matches > 0 {
-            format!(
-                "{other_matches} entr{} by other teammates match; retry without the teammate filter.",
-                if other_matches == 1 { "y" } else { "ies" }
+    let (status, note, results, other_matches) = if browse {
+        let hits = search::recent(&mut tx, project.id, author_id, None, category, limit).await?;
+        let by = member
+            .map(|m| format!(" by @{}", m.handle))
+            .unwrap_or_default();
+        if hits.is_empty() {
+            (
+                AskStatus::NotFound,
+                format!("Nothing has been shared{by} in this project yet."),
+                Vec::new(),
+                0,
             )
         } else {
-            "No teammate has shared context about this yet.".to_string()
-        };
-        (AskStatus::NotFound, note)
-    } else if strong {
-        (AskStatus::Found, String::new())
+            (
+                AskStatus::Recent,
+                format!(
+                    "The question names no topic, so these are the most recent entries{by}. \
+                     Ask about a specific feature, file or decision for a targeted search."
+                ),
+                hits.into_iter().map(|h| h.entry.into_view()).collect(),
+                0,
+            )
+        }
     } else {
+        let groups = build_query_groups(&topic);
+        let hits = search::search(
+            &mut tx,
+            &SearchQuery {
+                project_id: project.id,
+                groups: &groups,
+                author_id,
+                category,
+                limit,
+            },
+        )
+        .await?;
+        let need = required_coverage(groups.len());
+        let strong = hits.first().is_some_and(|h| h.matched_terms >= need);
+        let other_matches = if hits.is_empty() && author_id.is_some() {
+            search::count_relevant(&mut tx, project.id, &groups).await?
+        } else {
+            0
+        };
+        let (status, note) = if hits.is_empty() {
+            let note = if other_matches > 0 {
+                format!(
+                    "{other_matches} entr{} by other teammates match; retry without the teammate filter.",
+                    if other_matches == 1 { "y" } else { "ies" }
+                )
+            } else {
+                "No teammate has shared context about this yet.".to_string()
+            };
+            (AskStatus::NotFound, note)
+        } else if strong {
+            (AskStatus::Found, String::new())
+        } else {
+            (
+                AskStatus::Partial,
+                "Only weak keyword matches; check relevance before relying on these entries."
+                    .to_string(),
+            )
+        };
         (
-            AskStatus::Partial,
-            "Only weak keyword matches; check relevance before relying on these entries."
-                .to_string(),
+            status,
+            note,
+            hits.into_iter().map(view_with_score).collect(),
+            other_matches,
         )
     };
 
@@ -417,8 +480,8 @@ pub async fn ask(
         "context.retrieved",
         Some("project"),
         Some(project.id),
-        json!({"results": hits.len(), "terms": groups.len(), "status": status, "teammate_filter": author_id.is_some(),
-               "entries": hits.iter().map(|h| h.entry.id).collect::<Vec<_>>()}),
+        json!({"results": results.len(), "terms": topic.len(), "status": status, "teammate_filter": author_id.is_some(),
+               "entries": results.iter().map(|r| &r.id).collect::<Vec<_>>()}),
     )
     .await?;
     tx.commit().await?;
@@ -428,8 +491,8 @@ pub async fn ask(
         question: query.question,
         project: project.to_ref(),
         teammate,
-        search_terms: keywords,
-        results: hits.into_iter().map(view_with_score).collect(),
+        search_terms: topic,
+        results,
         other_teammate_matches: other_matches,
         note,
     })
@@ -461,24 +524,40 @@ pub async fn hints(
         state.config.limits.hints_per_hour,
         HOUR,
     )?;
-    let (keywords, groups) = search::plan(&terms.join(" "));
+    let (keywords, _) = search::plan(&terms.join(" "));
     let mut tx = user_tx(&state.pool, p.user_id).await?;
     let project = resolve_project(&mut tx, p, project_ref, true).await?;
-    let need = required_coverage(groups.len());
-    let hits: Vec<_> = search::search(
-        &mut tx,
-        &SearchQuery {
-            project_id: project.id,
-            groups: &groups,
-            author_id: None,
-            category: None,
-            limit: 3,
-        },
-    )
-    .await?
-    .into_iter()
-    .filter(|h| h.matched_terms >= need && h.entry.author_id != p.user_id)
-    .collect();
+    let members = team_members(&mut tx, project.team_id).await?;
+    let (named, topic) = split_question(&members, &keywords);
+    let hits: Vec<_> = if topic.is_empty() {
+        // "What has Shivam shared?": hint the newest entries by the teammate
+        // named, or by anyone else when the prompt asks about the team.
+        let others: Vec<_> = named.iter().filter(|m| m.user_id != p.user_id).collect();
+        match others.as_slice() {
+            [m] => search::recent(&mut tx, project.id, Some(m.user_id), None, None, 3).await?,
+            [] if keywords.iter().any(|k| is_team_word(k)) => {
+                search::recent(&mut tx, project.id, None, Some(p.user_id), None, 3).await?
+            }
+            _ => Vec::new(),
+        }
+    } else {
+        let groups = build_query_groups(&topic);
+        let need = required_coverage(groups.len());
+        search::search(
+            &mut tx,
+            &SearchQuery {
+                project_id: project.id,
+                groups: &groups,
+                author_id: None,
+                category: None,
+                limit: 3,
+            },
+        )
+        .await?
+        .into_iter()
+        .filter(|h| h.matched_terms >= need && h.entry.author_id != p.user_id)
+        .collect()
+    };
     if !hits.is_empty() {
         audit(
             &mut tx,

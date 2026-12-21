@@ -192,10 +192,10 @@ pub fn format_ask_result(r: &AskTeammateResult) -> String {
         return lines.join("\n");
     }
     let n = r.results.len();
-    let status = if r.status == AskStatus::Found {
-        "found"
-    } else {
-        "partial"
+    let status = match r.status {
+        AskStatus::Found => "found",
+        AskStatus::Recent => "most recent, no topic given",
+        _ => "partial",
     };
     let mut out = vec![format!(
         "CoMind found {n} shared context entr{}{who} for project {} (match: {status}).",

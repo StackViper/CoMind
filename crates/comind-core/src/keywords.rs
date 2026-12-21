@@ -28,6 +28,24 @@ static FILLER: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         .collect()
 });
 
+// Words that ask what was shared ("what has Shivam shared lately?") rather
+// than about a subject. A question made only of these (and teammate names)
+// has no topic to search for.
+static BROWSE: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    "share shares shared sharing worked recent recently latest lately news progress today yesterday week \
+     context note notes entry entries learned know knows show tell list summarize summary \
+     team teams teammate teammates everyone anyone someone somebody colleague colleagues"
+        .split_whitespace()
+        .collect()
+});
+
+// The subset of BROWSE that is about the team as a whole.
+static TEAM: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    "team teams teammate teammates everyone anyone someone somebody colleague colleagues"
+        .split_whitespace()
+        .collect()
+});
+
 // Short technical terms worth keeping despite their length.
 static SHORT_ALLOWED: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     "api db ui ux ci cd jwt sql orm s3 k8s gql rpc sso otp mfa cli sdk css dns tls ssl cdn iam rls mcp llm"
@@ -117,6 +135,16 @@ pub fn extract_keywords(text: &str, max: usize) -> Vec<String> {
     out
 }
 
+/// True for keywords that ask what was shared rather than naming a subject.
+pub fn is_browse_word(term: &str) -> bool {
+    BROWSE.contains(term)
+}
+
+/// True for keywords that refer to the team as a whole ("teammates", "everyone").
+pub fn is_team_word(term: &str) -> bool {
+    TEAM.contains(term)
+}
+
 /// Only `[a-z0-9]` survives, so terms can never inject tsquery operators.
 pub fn sanitize_term(term: &str) -> String {
     term.to_lowercase()
@@ -199,6 +227,21 @@ mod tests {
         assert_eq!(sanitize_term("auth:*|!&(drop)"), "authdrop");
         let groups = build_query_groups(&["x');drop table".to_string()]);
         assert_eq!(groups, vec!["xdroptable:*"]);
+    }
+
+    #[test]
+    fn browse_questions_have_no_subject_words() {
+        let topic = |q: &str| -> Vec<String> {
+            extract_keywords(q, 12)
+                .into_iter()
+                .filter(|k| !is_browse_word(k))
+                .collect()
+        };
+        assert!(topic("What has my team shared lately?").is_empty());
+        assert!(topic("show me the latest notes from everyone").is_empty());
+        assert_eq!(topic("what has shivam been working on"), vec!["shivam"]);
+        assert_eq!(topic("react context provider"), vec!["react", "provider"]);
+        assert!(is_team_word("teammates") && !is_team_word("shared"));
     }
 
     #[test]
