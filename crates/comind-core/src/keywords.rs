@@ -28,7 +28,7 @@ static FILLER: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         .collect()
 });
 
-// Words that ask what was shared ("what has Shivam shared lately?") rather
+// Words that ask what was shared ("what has Alice shared lately?") rather
 // than about a subject. A question made only of these (and teammate names)
 // has no topic to search for.
 static BROWSE: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
@@ -239,7 +239,7 @@ mod tests {
         };
         assert!(topic("What has my team shared lately?").is_empty());
         assert!(topic("show me the latest notes from everyone").is_empty());
-        assert_eq!(topic("what has shivam been working on"), vec!["shivam"]);
+        assert_eq!(topic("what has alice been working on"), vec!["alice"]);
         assert_eq!(topic("react context provider"), vec!["react", "provider"]);
         assert!(is_team_word("teammates") && !is_team_word("shared"));
     }

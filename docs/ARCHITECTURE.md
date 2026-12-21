@@ -71,7 +71,7 @@ first integration.
   OR-ed, and results are ordered by how many groups matched, then
   `ts_rank_cd`, then recency. Results are labelled `found`, `partial` (weak
   match) or `not_found`. A question with no topic, made only of a teammate's
-  name and words like "shared" or "latest" ("what has Shivam shared?"),
+  name and words like "shared" or "latest" ("what has Alice shared?"),
   returns that teammate's newest entries labelled `recent`; the prompt hint
   does the same, so naming a teammate is enough. No embeddings are required;
   `services::search` is the seam for vector search later.

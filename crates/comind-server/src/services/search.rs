@@ -71,7 +71,7 @@ pub async fn search(
     .await
 }
 
-/// Newest entries, for questions that name no topic ("what has Shivam shared?").
+/// Newest entries, for questions that name no topic ("what has Alice shared?").
 /// Hits carry no rank or matched terms.
 pub async fn recent(
     conn: &mut PgConnection,

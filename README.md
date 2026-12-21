@@ -162,7 +162,7 @@ The same functionality exists in the terminal: `comind status`, `comind ask
 | Tool | Input | Returns |
 |---|---|---|
 | `share_context` | `project_id`\*, `title`, `summary`, `category`, `files`, `branch`\*, `commits`\*, `tags`, `details` (decisions + rationale, API changes, limitations, pending work, bugs fixed, findings), `repository`\* | `created` / `updated` / `duplicate`, entry URI, version, redactions, injection flags |
-| `ask_teammate` | `project_id`\*, `question`, `teammate` (optional, `*` = anyone), `category`, `limit` | `found` / `partial` / `not_found`, or `recent` (newest entries) for a question with no topic such as "what has Shivam shared?"; entries with author, created/updated timestamps, URI, files, branch, commits, repository, relevance |
+| `ask_teammate` | `project_id`\*, `question`, `teammate` (optional, `*` = anyone), `category`, `limit` | `found` / `partial` / `not_found`, or `recent` (newest entries) for a question with no topic such as "what has Alice shared?"; entries with author, created/updated timestamps, URI, files, branch, commits, repository, relevance |
 | `list_teammates` | `project_id` (optional) | Teams, teammates, shared projects, agents, entry counts |
 
 \* Filled in automatically by the local bridge from the repository. Author and

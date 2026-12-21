@@ -25,7 +25,7 @@ The first public version.
 - Teams, projects and invite links with expiry, use limits and project scope.
 - Removing a teammate (`comind remove-member`) ends their access at once.
 - `COMIND_SHARE=off` makes one terminal send nothing on its own.
-- Asking "what has Shivam shared?" without a topic returns that teammate's
+- Asking "what has Alice shared?" without a topic returns that teammate's
   newest entries.
 - Secret redaction on the developer's machine and again on the server, and
   shared content wrapped as untrusted data with prompt-injection flags.

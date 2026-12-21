@@ -387,7 +387,7 @@ pub async fn ask(
 
     let (keywords, _) = search::plan(&query.question);
     let (named, topic) = split_question(&members, &keywords);
-    // A question with no topic ("what has Shivam shared?") gets the newest
+    // A question with no topic ("what has Alice shared?") gets the newest
     // entries, by the teammate it names if it names exactly one.
     let browse = topic.is_empty();
     let member = explicit.or(match named.as_slice() {
@@ -531,7 +531,7 @@ pub async fn hints(
     let members = team_members(&mut tx, project.team_id).await?;
     let (named, topic) = split_question(&members, &keywords);
     let hits: Vec<_> = if topic.is_empty() {
-        // "What has Shivam shared?": hint the newest entries by the teammate
+        // "What has Alice shared?": hint the newest entries by the teammate
         // named, or by anyone else when the prompt asks about the team.
         let others: Vec<_> = named.iter().filter(|m| m.user_id != p.user_id).collect();
         match others.as_slice() {
