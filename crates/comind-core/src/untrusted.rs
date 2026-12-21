@@ -180,7 +180,7 @@ pub fn format_ask_result(r: &AskTeammateResult) -> String {
         .as_ref()
         .map(|t| format!(" from {}", t.label()))
         .unwrap_or_default();
-    if r.status == AskStatus::NotFound {
+    if r.status == AskStatus::NotFound || r.results.is_empty() {
         let mut lines = vec![format!(
             "CoMind: no shared context{who} in project {} matches this question.",
             r.project.qualified()
@@ -195,6 +195,7 @@ pub fn format_ask_result(r: &AskTeammateResult) -> String {
     let status = match r.status {
         AskStatus::Found => "found",
         AskStatus::Recent => "most recent, no topic given",
+        AskStatus::Unknown => "unrecognized (the server is newer than this client)",
         _ => "partial",
     };
     let mut out = vec![format!(
@@ -216,6 +217,7 @@ pub fn format_share_result(r: &ShareContextResult) -> String {
         ShareStatus::Created => "Shared new context entry",
         ShareStatus::Updated => "Updated your existing entry",
         ShareStatus::Duplicate => "Identical context was already shared; nothing new stored",
+        ShareStatus::Unknown => "Shared context entry",
     };
     let mut lines = vec![format!(
         "CoMind: {verb} ({}, version {}) in {}.",
@@ -433,5 +435,25 @@ mod tests {
         assert!(out.contains("Branch: feat/jwt"));
         assert!(out.contains("Commits: abc1234"));
         assert!(out.contains("trust=\"untrusted\""));
+    }
+
+    #[test]
+    fn reads_statuses_from_a_newer_server() {
+        let e = entry("summary");
+        let ask: AskTeammateResult = serde_json::from_value(serde_json::json!({
+            "status": "some_future_status",
+            "question": "q",
+            "project": e.project,
+            "teammate": null,
+            "search_terms": [],
+            "results": [e],
+            "other_teammate_matches": 0,
+            "note": "",
+        }))
+        .unwrap();
+        assert_eq!(ask.status, AskStatus::Unknown);
+        assert!(format_ask_result(&ask).contains("JWT auth"));
+        let share: ShareStatus = serde_json::from_value(serde_json::json!("merged")).unwrap();
+        assert_eq!(share, ShareStatus::Unknown);
     }
 }

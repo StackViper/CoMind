@@ -256,6 +256,9 @@ pub enum ShareStatus {
     Created,
     Updated,
     Duplicate,
+    /// A status added by a newer server; older clients still read the result.
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -280,6 +283,9 @@ pub enum AskStatus {
     /// The question named no topic ("what has Shivam shared?"); results are
     /// the most recent entries, not search matches.
     Recent,
+    /// A status added by a newer server; older clients still read the result.
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

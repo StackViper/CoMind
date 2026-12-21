@@ -246,6 +246,7 @@ pub async fn share(
         ShareStatus::Created => "context.created",
         ShareStatus::Updated => "context.updated",
         ShareStatus::Duplicate => "context.duplicate",
+        ShareStatus::Unknown => unreachable!("only clients read statuses they do not know"),
     };
     audit(
         &mut tx,
@@ -274,7 +275,7 @@ pub async fn share(
             author_id: p.user_id,
             version,
         }),
-        ShareStatus::Duplicate => {}
+        ShareStatus::Duplicate | ShareStatus::Unknown => {}
     }
     Ok(result(status, id, version))
 }
