@@ -78,18 +78,7 @@ impl Api {
             .await
             .map_err(|e| ApiError::Network(e.to_string()))?;
         if !status.is_success() {
-            let (code, message) = match serde_json::from_slice::<ErrorBody>(&bytes) {
-                Ok(b) => (b.error.code, b.error.message),
-                Err(_) => (
-                    status.canonical_reason().unwrap_or("error").to_lowercase(),
-                    String::from_utf8_lossy(&bytes).chars().take(200).collect(),
-                ),
-            };
-            return Err(ApiError::Http {
-                status: status.as_u16(),
-                code,
-                message,
-            });
+            return Err(http_error(status, &bytes));
         }
         if status == StatusCode::NO_CONTENT || bytes.is_empty() {
             return serde_json::from_slice(b"null").map_err(|e| ApiError::Decode(e.to_string()));
@@ -123,10 +112,52 @@ impl Api {
         Ok(())
     }
 
+    /// Opens a long-lived GET (Server-Sent Events). No overall timeout; a read timeout
+    /// longer than the server's 15 s keep-alive detects a dead connection.
+    pub async fn open_stream(&self, path: &str) -> Result<reqwest::Response, ApiError> {
+        let http = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(45))
+            .user_agent(concat!("comind/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .expect("http client");
+        let mut req = http
+            .get(format!("{}{}", self.base, path))
+            .header("accept", "text/event-stream");
+        if let Some(t) = &self.token {
+            req = req.bearer_auth(t);
+        }
+        let res = req
+            .send()
+            .await
+            .map_err(|e| ApiError::Network(e.without_url().to_string()))?;
+        let status = res.status();
+        if !status.is_success() {
+            let bytes = res.bytes().await.unwrap_or_default();
+            return Err(http_error(status, &bytes));
+        }
+        Ok(res)
+    }
+
     pub async fn healthy(&self) -> bool {
         self.get::<comind_core::HealthResponse>("/health")
             .await
             .is_ok_and(|h| h.status == "ok")
+    }
+}
+
+fn http_error(status: StatusCode, bytes: &[u8]) -> ApiError {
+    let (code, message) = match serde_json::from_slice::<ErrorBody>(bytes) {
+        Ok(b) => (b.error.code, b.error.message),
+        Err(_) => (
+            status.canonical_reason().unwrap_or("error").to_lowercase(),
+            String::from_utf8_lossy(bytes).chars().take(200).collect(),
+        ),
+    };
+    ApiError::Http {
+        status: status.as_u16(),
+        code,
+        message,
     }
 }
 

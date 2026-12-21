@@ -122,7 +122,15 @@ async fn two_developers_share_and_retrieve_over_mcp(pool: PgPool) {
         names.sort();
         assert_eq!(
             names,
-            vec!["ask_teammate", "list_teammates", "share_context"]
+            vec![
+                "answer_request",
+                "ask_teammate",
+                "check_request",
+                "list_requests",
+                "list_teammates",
+                "request_teammate",
+                "share_context"
+            ]
         );
 
         let draft = serde_json::to_value(common::jwt_draft()).unwrap();
@@ -293,4 +301,117 @@ async fn team_creation_token_and_rate_limits(pool: PgPool) {
     .await;
     assert_eq!(bad.is_error, Some(true));
     a.cancel().await.unwrap();
+}
+
+/// Reads Server-Sent Events until one whose data contains `needle`.
+async fn next_event_containing(res: &mut reqwest::Response, needle: &str) -> String {
+    let mut buf = String::new();
+    loop {
+        let chunk = tokio::time::timeout(std::time::Duration::from_secs(10), res.chunk())
+            .await
+            .expect("event in time")
+            .expect("stream readable")
+            .expect("stream open");
+        buf.push_str(&String::from_utf8_lossy(&chunk));
+        while let Some(end) = buf.find("\n\n") {
+            let event: String = buf.drain(..end + 2).collect();
+            if event.contains(needle) {
+                return event;
+            }
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_live_request_round_trips_over_sse_and_mcp(pool: PgPool) {
+    let base = spawn(common::state(pool).await).await;
+    let http = reqwest::Client::new();
+    let alice = create_team(&http, &base, "Acme", "Alice").await;
+    let invite = alice.invite.clone().unwrap();
+    let bob: AuthResponse = http
+        .post(format!("{base}/api/v1/join"))
+        .json(&JoinTeamRequest {
+            code: invite.url.clone(),
+            display_name: "Bob".into(),
+            email: None,
+            handle: None,
+            agent_name: "desktop".into(),
+            client_type: "claude-code".into(),
+        })
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let alice_token = alice.token.clone().unwrap();
+    let bob_token = bob.token.clone().unwrap();
+
+    // Without a token the stream is refused.
+    let anon = http
+        .get(format!("{base}/api/v1/events"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(anon.status(), 401);
+
+    // Alice's watcher subscribes to her requests.
+    let mut feed = http
+        .get(format!("{base}/api/v1/events?requests_only=true"))
+        .bearer_auth(&alice_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(feed.status(), 200);
+    assert!(
+        feed.headers()["content-type"]
+            .to_str()
+            .unwrap()
+            .starts_with("text/event-stream")
+    );
+    next_event_containing(&mut feed, "ready").await;
+
+    let b = mcp(&base, &bob_token).await;
+    let sent = call(
+        &b,
+        "request_teammate",
+        json!({"teammate": "alice", "question": "Which queue does the mailer consume?", "wait_seconds": 0}),
+    )
+    .await;
+    assert_ne!(sent.is_error, Some(true), "{}", text(&sent));
+    let id = sent.structured_content.as_ref().unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(text(&sent).contains("<comind_request"));
+
+    let event = next_event_containing(&mut feed, "request_created").await;
+    assert!(event.contains("event: request"), "{event}");
+    assert!(
+        event.contains("Which queue does the mailer consume?"),
+        "{event}"
+    );
+
+    let a = mcp(&base, &alice_token).await;
+    let answered = call(
+        &a,
+        "answer_request",
+        json!({"request_id": id, "answer": "mailer-jobs on the shared Redis."}),
+    )
+    .await;
+    assert_ne!(answered.is_error, Some(true), "{}", text(&answered));
+
+    let checked = call(&b, "check_request", json!({"request_id": id})).await;
+    let body = text(&checked);
+    assert!(body.contains("answered"), "{body}");
+    assert!(body.contains("mailer-jobs on the shared Redis."), "{body}");
+
+    // The approval decision is not reachable over MCP.
+    let tools = a.list_tools(Default::default()).await.unwrap();
+    assert!(
+        tools
+            .tools
+            .iter()
+            .all(|t| !t.name.contains("approve") && !t.name.contains("decide"))
+    );
 }

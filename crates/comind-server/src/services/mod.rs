@@ -3,8 +3,10 @@
 
 pub mod context;
 pub mod projects;
+pub mod requests;
 pub mod search;
 pub mod teams;
+pub mod watch;
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use comind_core::limits::CONTEXT_URI_SCHEME;

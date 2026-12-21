@@ -437,7 +437,21 @@ async fn network_failures_never_interrupt_the_session() {
 
     let bridge = dev.bridge().await;
     let tools = bridge.list_tools(Default::default()).await.unwrap();
-    assert_eq!(tools.tools.len(), 3, "tools stay registered offline");
+    let mut names: Vec<String> = tools.tools.iter().map(|t| t.name.to_string()).collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "answer_request",
+            "ask_teammate",
+            "check_request",
+            "list_requests",
+            "list_teammates",
+            "request_teammate",
+            "share_context"
+        ],
+        "tools stay registered offline"
+    );
     let (res, text) = call(&bridge, "ask_teammate", json!({"question": "jwt auth"})).await;
     assert_eq!(res.is_error, Some(true));
     assert!(

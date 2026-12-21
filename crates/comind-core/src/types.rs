@@ -554,3 +554,162 @@ pub struct HealthResponse {
     pub status: String,
     pub version: String,
 }
+
+// ---------------------------------------------------------------------------
+// Live requests between teammates' agents
+// ---------------------------------------------------------------------------
+
+/// Where a live request stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RequestStatus {
+    /// Waiting for the teammate's agent.
+    Open,
+    /// The teammate's agent drafted an answer that its owner must approve.
+    PendingApproval,
+    Answered,
+    Declined,
+    /// A status added by a newer server.
+    #[serde(other)]
+    Unknown,
+}
+
+impl RequestStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RequestStatus::Open => "open",
+            RequestStatus::PendingApproval => "pending_approval",
+            RequestStatus::Answered => "answered",
+            RequestStatus::Declined => "declined",
+            RequestStatus::Unknown => "unknown",
+        }
+    }
+
+    pub fn parse(s: &str) -> RequestStatus {
+        match s {
+            "open" => RequestStatus::Open,
+            "pending_approval" => RequestStatus::PendingApproval,
+            "answered" => RequestStatus::Answered,
+            "declined" => RequestStatus::Declined,
+            _ => RequestStatus::Unknown,
+        }
+    }
+
+    /// No further answer will arrive.
+    pub fn is_final(self) -> bool {
+        matches!(self, RequestStatus::Answered | RequestStatus::Declined)
+    }
+}
+
+/// `request_teammate` input.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct RequestTeammateInput {
+    /// The teammate's handle, as `list_teammates` shows it (e.g. "kamal").
+    pub teammate: String,
+    /// What you need, specific and self-contained, e.g. "Which S3 bucket does the export job write to in staging, and
+    /// who can grant me write access?" Never ask for secret values; ask how to get access instead.
+    pub question: String,
+    /// Optional background: what you are doing and what you already checked. No secrets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
+    /// Optional project slug, "team/project" or id. Picks the team when you belong to several.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    /// Seconds to wait for the answer before returning (0-120, default 60). If it is not answered in time, call
+    /// `check_request` later with the returned request id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_seconds: Option<u32>,
+}
+
+/// `check_request` input.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct CheckRequestInput {
+    /// The request id returned by `request_teammate` or shown in your inbox.
+    pub request_id: String,
+    /// Seconds to wait for an answer (0-120, default 0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_seconds: Option<u32>,
+}
+
+/// `answer_request` input (used by the recipient's agent).
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct AnswerRequestInput {
+    pub request_id: String,
+    /// The answer for the teammate. Never include secret values.
+    pub answer: String,
+    /// Hold the answer for your owner's approval instead of sending it.
+    #[serde(default)]
+    pub needs_approval: bool,
+    /// Why approval is needed (shown to your owner), when `needs_approval` is true.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_reason: Option<String>,
+    /// Decline the request; `answer` says why.
+    #[serde(default)]
+    pub decline: bool,
+}
+
+/// Which requests to list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum RequestBox {
+    /// Requests sent to you.
+    #[default]
+    Inbox,
+    /// Requests you sent.
+    Sent,
+}
+
+/// `list_requests` input.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct ListRequestsInput {
+    #[serde(default)]
+    pub r#box: RequestBox,
+    /// Only requests with this status.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<RequestStatus>,
+    /// Maximum number of requests (1-50, default 20).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+}
+
+/// The owner's decision on an answer held for approval (REST and CLI only, never an MCP tool).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DecideRequestInput {
+    pub approve: bool,
+    /// Replaces the drafted answer when approving, or explains a denial.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RequestView {
+    pub id: String,
+    pub team: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    pub from: AuthorRef,
+    pub to: AuthorRef,
+    pub question: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
+    pub status: RequestStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
+    /// Only the recipient sees a draft held for approval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_reason: Option<String>,
+    pub flagged: bool,
+    #[serde(default)]
+    pub flag_reasons: Vec<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RequestListResponse {
+    pub requests: Vec<RequestView>,
+}

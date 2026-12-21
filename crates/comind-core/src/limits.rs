@@ -30,3 +30,11 @@ pub const INVITE_PREFIX: &str = "CM";
 pub const CONTEXT_URI_SCHEME: &str = "comind";
 
 pub const CLIENT_TYPES: [&str; 5] = ["claude-code", "codex", "cursor", "gemini-cli", "other"];
+
+pub const REQUEST_QUESTION: usize = 4_000;
+pub const REQUEST_CONTEXT: usize = 8_000;
+pub const REQUEST_ANSWER: usize = 16_000;
+pub const APPROVAL_REASON: usize = 1_000;
+/// Longest a tool call waits for a live answer.
+pub const REQUEST_MAX_WAIT_SECS: u32 = 120;
+pub const REQUEST_DEFAULT_WAIT_SECS: u32 = 60;

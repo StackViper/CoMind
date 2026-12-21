@@ -21,6 +21,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0002_member_removal",
         include_str!("../../../migrations/0002_member_removal.sql"),
     ),
+    (
+        "0003_agent_requests",
+        include_str!("../../../migrations/0003_agent_requests.sql"),
+    ),
 ];
 
 pub async fn connect(cfg: &Config) -> anyhow::Result<PgPool> {

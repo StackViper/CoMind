@@ -6,7 +6,9 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::limits;
-use crate::types::{AskQuery, ContextDetails, ContextDraft, Decision};
+use crate::types::{
+    AnswerRequestInput, AskQuery, ContextDetails, ContextDraft, Decision, RequestTeammateInput,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{field}: {message}")]
@@ -365,6 +367,60 @@ pub fn validate_query(q: &AskQuery) -> Result<ValidQuery, ValidationError> {
             .unwrap_or(limits::DEFAULT_SEARCH_RESULTS)
             .clamp(1, limits::SEARCH_RESULTS),
     })
+}
+
+/// A live request after validation.
+#[derive(Debug, Clone)]
+pub struct ValidRequest {
+    pub teammate: String,
+    pub question: String,
+    pub context: Option<String>,
+    pub wait_seconds: u32,
+}
+
+pub fn validate_request(r: &RequestTeammateInput) -> Result<ValidRequest, ValidationError> {
+    let teammate = clean_text(&r.teammate)
+        .trim_start_matches('@')
+        .to_lowercase();
+    if teammate.is_empty() {
+        return Err(ValidationError::new("teammate", "must not be empty"));
+    }
+    if teammate.chars().count() > limits::DISPLAY_NAME {
+        return Err(ValidationError::new("teammate", "too long"));
+    }
+    Ok(ValidRequest {
+        teammate,
+        question: required("question", &r.question, limits::REQUEST_QUESTION)?,
+        context: optional("context", r.context.as_deref(), limits::REQUEST_CONTEXT)?,
+        wait_seconds: clamp_wait(r.wait_seconds, limits::REQUEST_DEFAULT_WAIT_SECS),
+    })
+}
+
+/// Bounds a requested wait to what a tool call may hold open.
+pub fn clamp_wait(requested: Option<u32>, default: u32) -> u32 {
+    requested
+        .unwrap_or(default)
+        .min(limits::REQUEST_MAX_WAIT_SECS)
+}
+
+/// An answer after validation: `(answer, approval_reason)`.
+pub fn validate_answer(
+    a: &AnswerRequestInput,
+) -> Result<(String, Option<String>), ValidationError> {
+    if a.needs_approval && a.decline {
+        return Err(ValidationError::new(
+            "decline",
+            "cannot both decline and ask for approval",
+        ));
+    }
+    Ok((
+        required("answer", &a.answer, limits::REQUEST_ANSWER)?,
+        optional(
+            "approval_reason",
+            a.approval_reason.as_deref(),
+            limits::APPROVAL_REASON,
+        )?,
+    ))
 }
 
 #[cfg(test)]

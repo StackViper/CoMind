@@ -15,7 +15,7 @@ use tower_http::trace::TraceLayer;
 use crate::api;
 use crate::auth::{SeenThrottle, require_auth};
 use crate::config::Config;
-use crate::events::{ContextEventSink, NoopSink};
+use crate::events::{BroadcastSink, ContextEventSink};
 use crate::mcp::ComindMcp;
 use crate::ratelimit::RateLimiter;
 
@@ -34,7 +34,7 @@ impl AppState {
             pool,
             config: Arc::new(config),
             limiter: Arc::new(RateLimiter::default()),
-            events: Arc::new(NoopSink),
+            events: Arc::new(BroadcastSink::new()),
             seen: Arc::new(SeenThrottle::default()),
         }
     }
@@ -73,6 +73,14 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/context", get(api::list_context).post(api::share))
         .route("/api/v1/context/{id}", delete(api::delete_context))
         .route("/api/v1/ask", post(api::ask))
+        .route("/api/v1/events", get(api::events))
+        .route(
+            "/api/v1/requests",
+            get(api::list_requests).post(api::create_request),
+        )
+        .route("/api/v1/requests/{id}", get(api::get_request))
+        .route("/api/v1/requests/{id}/answer", post(api::answer_request))
+        .route("/api/v1/requests/{id}/decision", post(api::decide_request))
         .nest_service("/mcp", mcp)
         .route_layer(middleware::from_fn_with_state(state.clone(), require_auth));
 
