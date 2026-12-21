@@ -40,12 +40,16 @@ macro_rules! request_select {
   from comind.agent_requests r
   join comind.teams t on t.id = r.team_id
   left join comind.projects p on p.id = r.project_id
-  join comind.users fu on fu.id = r.from_user
-  join comind.users tu on tu.id = r.to_user
+  left join comind.users fu on fu.id = r.from_user
+  left join comind.users tu on tu.id = r.to_user
   left join comind.team_members fm on fm.team_id = r.team_id and fm.user_id = r.from_user
   left join comind.team_members tm on tm.team_id = r.team_id and tm.user_id = r.to_user "
     };
 }
+
+/// Shown for someone who has left the team: their user row is no longer visible under RLS,
+/// but requests they sent or received stay with the other person.
+const FORMER_MEMBER: &str = "former teammate";
 
 #[derive(Clone, sqlx::FromRow)]
 struct RequestRow {
@@ -56,10 +60,10 @@ struct RequestRow {
     project_slug: Option<String>,
     from_user: Uuid,
     from_handle: Option<String>,
-    from_name: String,
+    from_name: Option<String>,
     to_user: Uuid,
     to_handle: Option<String>,
-    to_name: String,
+    to_name: Option<String>,
     question: String,
     context: Option<String>,
     status: String,
@@ -88,12 +92,12 @@ impl RequestRow {
             from: AuthorRef {
                 user_id: self.from_user.to_string(),
                 handle: self.from_handle,
-                display_name: self.from_name,
+                display_name: self.from_name.unwrap_or_else(|| FORMER_MEMBER.into()),
             },
             to: AuthorRef {
                 user_id: self.to_user.to_string(),
                 handle: self.to_handle,
-                display_name: self.to_name,
+                display_name: self.to_name.unwrap_or_else(|| FORMER_MEMBER.into()),
             },
             question: self.question,
             context: self.context,

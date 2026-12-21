@@ -362,3 +362,45 @@ async fn the_event_stream_delivers_requests_only_to_the_people_involved(pool: Pg
         other => panic!("unexpected event {other:?}"),
     }
 }
+
+#[sqlx::test(migrations = false)]
+async fn requests_from_someone_who_left_stay_visible_and_decidable(pool: PgPool) {
+    let state = common::state(pool).await;
+    let (alice, code) = common::create_team(&state, "Acme", "Alice", "api").await;
+    let bob = common::join(&state, &code, "Bob").await;
+
+    let sent = requests::create(
+        &state,
+        &bob.principal,
+        ask("alice", "Can I get prod access?", 0),
+    )
+    .await
+    .unwrap();
+    let mut held = reply(&sent.id, "draft");
+    held.needs_approval = true;
+    requests::answer(&state, &alice.principal, held)
+        .await
+        .unwrap();
+
+    comind_server::services::teams::remove_member(&state, &alice.principal, None, "bob")
+        .await
+        .unwrap();
+
+    let inbox = requests::list(&state, &alice.principal, &ListRequestsInput::default())
+        .await
+        .unwrap();
+    assert_eq!(inbox.len(), 1, "the request survives the sender leaving");
+    assert_eq!(inbox[0].from.display_name, "former teammate");
+    let denied = requests::decide(
+        &state,
+        &alice.principal,
+        &sent.id,
+        DecideRequestInput {
+            approve: false,
+            message: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(denied.status, RequestStatus::Declined);
+}

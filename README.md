@@ -285,7 +285,7 @@ plugin/                Claude Code plugin: hooks, team-context skill, /comind:* 
 docs/                  architecture, deployment, workflows, security, troubleshooting
 ```
 
-76 automated tests run against real PostgreSQL, a live server and the real
+77 automated tests run against real PostgreSQL, a live server and the real
 `comind` binary fed Claude Code hook input. To run them, and to see what they
 cover, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
