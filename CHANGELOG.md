@@ -31,6 +31,15 @@ All notable changes to CoMind are listed here. The format follows
 - `comind context list --json`, and `comind watch` now prints the `ready`
   line after every (re)connect so scripts can catch up on missed events.
 
+### Changed
+
+- The plugin manifest is version 0.1.1 (the `comind` binary stays 0.1.0), so
+  `claude plugin update` brings existing installs the plugin's new files,
+  such as `comind-notify`. It said "already at the latest version" before.
+- README: build `comind` with cargo until a release is published (there is
+  none yet), the seven MCP tools, `/comind:requests`, and how to turn on
+  notifications from an installed plugin.
+
 ## [0.1.0] - not yet released
 
 The first public version.

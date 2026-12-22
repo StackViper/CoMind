@@ -1,7 +1,7 @@
 {
   "name": "comind",
   "displayName": "CoMind",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Team context sharing for AI coding agents. Your agent publishes concise summaries of completed work and automatically retrieves teammates' context when it needs it. Asynchronous: teammates do not need to be online.",
   "author": {
     "name": "StackViper",
