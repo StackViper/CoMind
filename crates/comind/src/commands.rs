@@ -567,13 +567,17 @@ pub async fn share(
     Ok(())
 }
 
-pub async fn context_list(project: Option<String>, mine: bool) -> Result<()> {
+pub async fn context_list(project: Option<String>, mine: bool, json: bool) -> Result<()> {
     let (_, api) = session()?;
     let mut path = format!("/api/v1/context?mine={mine}&limit=50");
     if let Some(p) = project {
         path.push_str(&format!("&project={}", q(&p)));
     }
     let res: ContextListResponse = api.get(&path).await?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&res)?);
+        return Ok(());
+    }
     if res.entries.is_empty() {
         println!("No context entries.");
     }

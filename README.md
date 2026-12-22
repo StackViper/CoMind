@@ -212,6 +212,7 @@ comind requests send alice "…"              # ask alice's agent directly
 comind requests list --status pending_approval   # answers waiting for your approval
 comind requests approve <id>                # release a held answer (or: deny <id>)
 comind watch --requests-only                # live events as JSON lines (used by the watcher)
+plugin/scripts/comind-notify install        # a desktop notification when teammates share (macOS)
 comind doctor                               # find setup problems
 ```
 
@@ -230,7 +231,8 @@ Run `comind --help` for everything.
 | `list_requests` | `box` (`inbox`/`sent`), `status`, `limit` | Requests to or from you |
 
 Live requests, the watcher that answers them on your machine, and approvals:
-[docs/LIVE_REQUESTS.md](docs/LIVE_REQUESTS.md).
+[docs/LIVE_REQUESTS.md](docs/LIVE_REQUESTS.md). Desktop notifications when a
+teammate shares: [docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md).
 
 \* Filled in automatically by the local bridge from the repository. Author and
 team always come from your token, never from tool input.
@@ -304,6 +306,7 @@ The seams for these are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md
 - [Architecture](docs/ARCHITECTURE.md): components, flows, data model, limitations
 - [Deployment](docs/DEPLOYMENT.md): Supabase + Railway, self-hosting, releases
 - [Live requests](docs/LIVE_REQUESTS.md): agent-to-agent requests, the watcher, approvals
+- [Notifications](docs/NOTIFICATIONS.md): a desktop notification when a teammate shares
 - [Workflows](docs/WORKFLOWS.md): example sessions, review mode, sensitive repositories, offboarding
 - [Security](docs/SECURITY.md): threat model and controls
 - [Troubleshooting](docs/TROUBLESHOOTING.md)

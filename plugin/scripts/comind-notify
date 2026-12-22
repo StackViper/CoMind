@@ -1,0 +1,221 @@
+#!/bin/sh
+# comind-notify: a desktop notification whenever a teammate shares or updates
+# context in a project you are in ("CoMind: @alice shared" / the entry's title).
+#
+# It follows `comind watch`. Every time the stream (re)connects (start, wake
+# from sleep, network change) it catches up with `comind context list --json`,
+# so entries shared while this machine was away are not missed. Your own shares
+# never notify you. On the first run, entries that already exist are marked as
+# seen without a notification. Each entry version notifies once.
+#
+# Usage:
+#   comind-notify             run in the foreground (Ctrl-C stops it)
+#   comind-notify install     run it now and at every login (macOS launchd)
+#   comind-notify uninstall   stop it and remove the login item
+#   comind-notify test        show one test notification
+#
+# Settings (environment):
+#   COMIND_NOTIFY_PROJECT  only this project (team/slug); default: every project you are in
+#   COMIND_NOTIFY_LOG      log file (default: ~/.config/comind/logs/notify.log)
+#   COMIND_BIN             path to `comind`
+set -eu
+
+CONFIG_DIR="${COMIND_HOME:-$HOME/.config/comind}"
+LOG="${COMIND_NOTIFY_LOG:-$CONFIG_DIR/logs/notify.log}"
+SEEN="$CONFIG_DIR/notify-seen"
+PROJECT="${COMIND_NOTIFY_PROJECT:-}"
+LABEL="dev.comind.notify"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+TAB=$(printf '\t')
+# More new entries than this at once (back after a long time away) become one summary.
+BURST=3
+# One entry as tab-separated fields. Names and titles are teammates' text: control characters go.
+FIELDS='def clean: gsub("[[:cntrl:]]"; " ");
+  [.id + "@" + (.version | tostring), (.version | tostring), (if .flagged then "yes" else "no" end),
+   ((.author.handle // .author.display_name) | clean), (.project.team_slug + "/" + .project.slug),
+   (.title | clean | .[0:180])] | join("\t")'
+
+log() {
+  printf '%s  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >>"$LOG"
+}
+
+# notify <title> <subtitle> <body>
+notify() {
+  # Arguments are passed as data, never spliced into the AppleScript source.
+  if command -v osascript >/dev/null 2>&1; then
+    osascript -e 'on run argv' \
+      -e 'display notification (item 3 of argv) with title (item 1 of argv) subtitle (item 2 of argv)' \
+      -e 'end run' "$1" "$2" "$3" </dev/null >/dev/null 2>&1 || true
+  elif command -v notify-send >/dev/null 2>&1; then
+    notify-send -a CoMind "$1" "$2: $3" </dev/null >/dev/null 2>&1 || true
+  fi
+  log "$1 | $2 | $3"
+}
+
+# The `comind` binary: $COMIND_BIN, PATH, ~/.cargo/bin, then the plugin's launcher next to this script.
+resolve_comind() {
+  for candidate in "${COMIND_BIN:-}" "$(command -v comind 2>/dev/null || true)" \
+    "$HOME/.cargo/bin/comind" "$SCRIPT_DIR/comind"; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+      COMIND="$candidate"
+      return 0
+    fi
+  done
+  echo "comind-notify: 'comind' not found; install it or set COMIND_BIN" >&2
+  exit 1
+}
+
+# show <key> <version> <flagged> <author> <project> <title>: one notification per entry version.
+show() {
+  if grep -qxF "$1" "$SEEN" 2>/dev/null; then return 0; fi
+  printf '%s\n' "$1" >>"$SEEN"
+  verb="shared"
+  [ "$2" = "1" ] || verb="updated"
+  body="$6"
+  [ "$3" = "no" ] || body="[flagged: check before using] $6"
+  notify "CoMind: @$4 $verb" "$5" "$body"
+}
+
+# Entries shared while the stream was down. The first run only records what already exists.
+catch_up() {
+  # shellcheck disable=SC2086
+  if ! list=$("$COMIND" context list --json ${PROJECT:+--project "$PROJECT"} </dev/null 2>>"$LOG"); then
+    log "catch-up failed; see the error above"
+    return 0
+  fi
+  first=no
+  [ -f "$SEEN" ] || first=yes
+  touch "$SEEN"
+  new=$(printf '%s\n' "$list" \
+    | jq -r --arg me "$ME" ".entries | reverse | .[] | select(.author.user_id != \$me) | $FIELDS" \
+    | while IFS= read -r row; do
+      grep -qxF "${row%%"$TAB"*}" "$SEEN" || printf '%s\n' "$row"
+    done)
+  [ -n "$new" ] || return 0
+  count=$(printf '%s\n' "$new" | wc -l | tr -d ' ')
+  if [ "$first" = yes ]; then
+    printf '%s\n' "$new" | cut -f1 >>"$SEEN"
+    log "first run: $count existing entries marked as seen"
+  elif [ "$count" -gt "$BURST" ]; then
+    printf '%s\n' "$new" | cut -f1 >>"$SEEN"
+    notify "CoMind: $count new from teammates" "while you were away" "See them with: comind context list"
+  else
+    printf '%s\n' "$new" | while IFS="$TAB" read -r key version flagged author project title; do
+      show "$key" "$version" "$flagged" "$author" "$project" "$title"
+    done
+  fi
+}
+
+run() {
+  resolve_comind
+  command -v jq >/dev/null 2>&1 || { echo "comind-notify: 'jq' not found on PATH" >&2; exit 1; }
+  ME=$(jq -r '.user_id // empty' "$CONFIG_DIR/config.json" 2>/dev/null || true)
+  [ -n "$ME" ] || { echo "comind-notify: this machine is not connected; run 'comind join' first" >&2; exit 1; }
+  mkdir -p "$(dirname "$LOG")"
+  if [ -f "$SEEN" ]; then
+    tail -n 2000 "$SEEN" >"$SEEN.tmp" && mv "$SEEN.tmp" "$SEEN"
+  fi
+  if ! "$COMIND" context list --help 2>/dev/null | grep -q -- '--json'; then
+    echo "comind-notify: this comind is older than the notifier, so entries shared while you are away are" \
+      "missed. Update it: cargo install --locked --force --git https://github.com/StackViper/CoMind comind" >&2
+  fi
+  log "started ($COMIND)"
+  echo "comind-notify: watching for teammates' shares (log: $LOG)" >&2
+  # `ready` follows every (re)connect; `lagged` means the server dropped events for us.
+  # Commands in this loop read from /dev/null or a pipe of their own: stdin is the event stream.
+  # shellcheck disable=SC2086
+  "$COMIND" watch ${PROJECT:+--project "$PROJECT"} 2>>"$LOG" | while IFS= read -r line; do
+    kind=$(printf '%s\n' "$line" | jq -r '.data.kind // empty' 2>/dev/null || true)
+    case "$kind" in
+      context_created | context_updated)
+        row=$(printf '%s\n' "$line" | jq -r ".data.entry | $FIELDS" 2>/dev/null || true)
+        [ -n "$row" ] || continue
+        IFS="$TAB" read -r key version flagged author project title <<EOF
+$row
+EOF
+        show "$key" "$version" "$flagged" "$author" "$project" "$title" </dev/null
+        ;;
+      ready | lagged) catch_up </dev/null ;;
+    esac
+  done
+  log "the event stream ended"
+  exit 1
+}
+
+xml() {
+  printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
+}
+
+install_agent() {
+  if [ "$(uname -s)" != Darwin ]; then
+    echo "comind-notify: install sets up macOS launchd. Elsewhere, start 'comind-notify' from your" \
+      "desktop session's autostart (for example a systemd user service)." >&2
+    exit 1
+  fi
+  resolve_comind
+  jq_bin=$(command -v jq 2>/dev/null) || { echo "comind-notify: 'jq' not found on PATH" >&2; exit 1; }
+  # A copy outside the plugin folder keeps working when a plugin update moves that folder.
+  dest="$CONFIG_DIR/bin/comind-notify"
+  mkdir -p "$CONFIG_DIR/bin" "$(dirname "$LOG")" "$(dirname "$PLIST")"
+  if [ "$SCRIPT_DIR/comind-notify" != "$dest" ]; then
+    cp "$SCRIPT_DIR/comind-notify" "$dest"
+  fi
+  chmod 755 "$dest"
+  path="$(dirname "$COMIND"):$(dirname "$jq_bin"):/usr/bin:/bin"
+  # Settings that pick the account and its credentials go with it. COMIND_TOKEN never does: it is a secret.
+  extra=""
+  for var in COMIND_HOME COMIND_CREDENTIAL_STORE COMIND_ALLOW_INSECURE COMIND_NOTIFY_PROJECT COMIND_NOTIFY_LOG; do
+    eval "value=\${$var:-}"
+    # shellcheck disable=SC2154
+    [ -z "$value" ] || extra="$extra
+    <key>$var</key><string>$(xml "$value")</string>"
+  done
+  launchctl bootout "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || true
+  cat >"$PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key>
+  <array><string>$(xml "$dest")</string></array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>$(xml "$path")</string>
+    <key>COMIND_BIN</key><string>$(xml "$COMIND")</string>$extra
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>StandardErrorPath</key><string>$(xml "$CONFIG_DIR/logs/notify.err")</string>
+</dict>
+</plist>
+EOF
+  launchctl bootstrap "gui/$(id -u)" "$PLIST"
+  echo "comind-notify: running now and at every login. Log: $LOG"
+  echo "Stop it with: $dest uninstall. After a plugin update, run install again for the newer script."
+}
+
+uninstall_agent() {
+  launchctl bootout "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || true
+  rm -f "$PLIST" "$CONFIG_DIR/bin/comind-notify"
+  echo "comind-notify: stopped and removed from your login items"
+}
+
+case "${1:-run}" in
+  run) run ;;
+  install) install_agent ;;
+  uninstall) uninstall_agent ;;
+  test)
+    mkdir -p "$(dirname "$LOG")"
+    notify "CoMind" "Notifications work" "Teammates' new shares will appear like this."
+    echo "comind-notify: sent a test notification. Nothing appeared? Allow notifications for" \
+      "Script Editor in System Settings > Notifications."
+    ;;
+  -h | --help | help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *)
+    echo "usage: comind-notify [run|install|uninstall|test]" >&2
+    exit 2
+    ;;
+esac

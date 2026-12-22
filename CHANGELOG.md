@@ -24,6 +24,12 @@ All notable changes to CoMind are listed here. The format follows
   editable policy file, and notifies you when an answer needs approval.
 - `/comind:requests` command; the `team-context` skill now asks teammates'
   agents directly instead of asking the user to chase people.
+- **Notifications**: `plugin/scripts/comind-notify` shows a desktop
+  notification when a teammate shares or updates context, catches up on what
+  was shared while the machine was away, and installs itself as a macOS login
+  item (`install` / `uninstall` / `test`). See `docs/NOTIFICATIONS.md`.
+- `comind context list --json`, and `comind watch` now prints the `ready`
+  line after every (re)connect so scripts can catch up on missed events.
 
 ## [0.1.0] - not yet released
 

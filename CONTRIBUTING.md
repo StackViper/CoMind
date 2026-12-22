@@ -49,7 +49,7 @@ If you change the plugin, also run `claude plugin validate ./plugin`.
 | `comind-server/tests/http.rs` (3) | Live HTTP server, REST, two rmcp MCP clients plus an outsider; a live request over SSE and MCP | — |
 | `comind-server/tests/requests.rs` (5) | Postgres 17, live requests: waiting answers, the approval gate, isolation (service and raw SQL), the event stream, requests from people who left | — |
 | `comind/tests/e2e.rs` (4) | Real `comind` binary: CLI, hooks fed Claude Code hook JSON, stdio bridge spawned like Claude Code does, live server and Postgres | The model's decisions: the test calls the tools the hooks and skill direct Claude to call |
-| Client and server unit tests (26) | Stop-hook decisions, config, credentials, git, rate limiter, tokens, SSE parsing | — |
+| Client and server unit tests (27) | Stop-hook decisions, config, credentials, git, rate limiter, tokens, SSE parsing, watch output | — |
 
 Running the same scenario inside real Claude Code sessions (which uses model
 API credits) is described in [docs/WORKFLOWS.md](docs/WORKFLOWS.md#verify-with-real-claude-code).
