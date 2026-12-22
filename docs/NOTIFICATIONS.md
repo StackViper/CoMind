@@ -21,13 +21,16 @@ as the [watcher](LIVE_REQUESTS.md), on your machine.
 
 ```bash
 # macOS: runs now and at every login (a launchd agent)
-~/.claude/plugins/cache/comind/comind/<version>/scripts/comind-notify install
+~/.claude/plugins/marketplaces/comind/plugin/scripts/comind-notify install
 # or, in a checkout
 plugin/scripts/comind-notify install
 
 ~/.config/comind/bin/comind-notify test        # one test notification
 ~/.config/comind/bin/comind-notify uninstall   # stop it and remove the login item
 ```
+
+The first path is the plugin marketplace's copy of this repository; if the
+script is not there, run `claude plugin marketplace update comind`.
 
 `install` copies the script to `~/.config/comind/bin/comind-notify`, so a
 plugin update that moves the plugin folder does not break it. Run `install`

@@ -127,9 +127,14 @@ tunnel (`cloudflared tunnel --url http://localhost:8787`) and start it with
 /plugin install comind@comind
 ```
 
-On first use, the plugin downloads the `comind` binary for your platform from
-the GitHub release and checks its SHA-256. To build it yourself instead:
-`cargo install --git https://github.com/StackViper/CoMind comind`.
+The plugin needs the `comind` binary. No release has been published yet, so
+build it with Rust for now, and make sure `~/.cargo/bin` is on your PATH:
+`cargo install --locked --git https://github.com/StackViper/CoMind comind`.
+Once a release exists, the plugin downloads the binary for your platform on
+first use and checks its SHA-256.
+
+To update later: `claude plugin marketplace update comind`, `claude plugin
+update comind@comind`, and the same `cargo install` with `--force`.
 
 ### 3. Create a team and invite people
 
@@ -158,12 +163,13 @@ MY NAME: <your name>
 
 1. Install the plugin: run `claude plugin marketplace add StackViper/CoMind` and
    `claude plugin install comind@comind`.
-2. Get the `comind` command. If `comind --version` already works, skip this step. Otherwise
-   download the archive for this machine from https://github.com/StackViper/CoMind/releases/latest
-   (comind-<version>-<target>.tar.gz), check it against SHA256SUMS from the same release, and
-   put `comind` on my PATH. If there is no build for this machine and `cargo` is installed, run
-   `cargo install --locked --git https://github.com/StackViper/CoMind comind` instead. Ask me
-   before installing anything else.
+2. Get the `comind` command. If `comind --version` already works, skip this step. If
+   https://github.com/StackViper/CoMind/releases/latest has an archive for this machine
+   (comind-<version>-<target>.tar.gz), download it, check it against SHA256SUMS from the same
+   release, and put `comind` on my PATH. Otherwise build it:
+   `cargo install --locked --git https://github.com/StackViper/CoMind comind`, and make sure
+   `~/.cargo/bin` is on my PATH. If `cargo` is missing, ask me before installing Rust
+   (https://rustup.rs). Ask me before installing anything else.
 3. From my project folder (not the CoMind source), join the team:
    `comind join "<INVITE LINK>" --name "<MY NAME>"`
 4. Run `comind status`. If this repository isn't linked to a project, run
@@ -180,7 +186,7 @@ MY NAME: <your name>
 | Agent | Setup | What you get |
 |---|---|---|
 | **Claude Code** | The plugin (above) | Everything: session digest, prompt hints, share offers, the `team-context` skill, `/comind:*` commands |
-| **Any MCP client with remote HTTP servers** (Codex, Cursor, Gemini CLI, …) | Add `https://your-comind-server/mcp` with the bearer token from `comind headers` (after `comind join`) | The three MCP tools. No automatic digest, hints or share offers yet, and pass `project_id` yourself |
+| **Any MCP client with remote HTTP servers** (Codex, Cursor, Gemini CLI, …) | Add `https://your-comind-server/mcp` with the bearer token from `comind headers` (after `comind join`) | The seven MCP tools (below). No automatic digest, hints or share offers yet, and pass `project_id` yourself |
 | **Terminal and scripts** | The `comind` CLI | `comind ask`, `comind share` and the rest (below) |
 
 ## Use
@@ -193,6 +199,7 @@ MY NAME: <your name>
 | `/comind:share [focus]` | Share a summary of this session's work now |
 | `/comind:auto-share on\|off\|review [--repo]` | How sharing works, globally or for one repository |
 | `/comind:context [list\|delete <id>]` | Review or delete what you shared |
+| `/comind:requests [sent] [status]` | Live requests to you (or sent by you) and their answers |
 | `/comind:create-team`, `/comind:join`, `/comind:invite`, `/comind:link` | Team and project setup |
 
 The same things work from the terminal:
@@ -212,11 +219,22 @@ comind requests send alice "…"              # ask alice's agent directly
 comind requests list --status pending_approval   # answers waiting for your approval
 comind requests approve <id>                # release a held answer (or: deny <id>)
 comind watch --requests-only                # live events as JSON lines (used by the watcher)
-plugin/scripts/comind-notify install        # a desktop notification when teammates share (macOS)
 comind doctor                               # find setup problems
 ```
 
 Run `comind --help` for everything.
+
+### Notifications
+
+To get a desktop notification whenever a teammate shares, run this once per
+machine (macOS; it starts again at every login):
+
+```bash
+~/.claude/plugins/marketplaces/comind/plugin/scripts/comind-notify install
+```
+
+Details, settings and how it catches up after sleep:
+[docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md).
 
 ### MCP tools
 
@@ -231,8 +249,7 @@ Run `comind --help` for everything.
 | `list_requests` | `box` (`inbox`/`sent`), `status`, `limit` | Requests to or from you |
 
 Live requests, the watcher that answers them on your machine, and approvals:
-[docs/LIVE_REQUESTS.md](docs/LIVE_REQUESTS.md). Desktop notifications when a
-teammate shares: [docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md).
+[docs/LIVE_REQUESTS.md](docs/LIVE_REQUESTS.md).
 
 \* Filled in automatically by the local bridge from the repository. Author and
 team always come from your token, never from tool input.
@@ -287,7 +304,7 @@ plugin/                Claude Code plugin: hooks, team-context skill, /comind:* 
 docs/                  architecture, deployment, workflows, security, troubleshooting
 ```
 
-77 automated tests run against real PostgreSQL, a live server and the real
+78 automated tests run against real PostgreSQL, a live server and the real
 `comind` binary fed Claude Code hook input. To run them, and to see what they
 cover, read [CONTRIBUTING.md](CONTRIBUTING.md).
 

@@ -10,7 +10,7 @@
       "name": "comind",
       "source": "./plugin",
       "description": "Share and retrieve project context between teammates' coding agents (Claude Code first).",
-      "version": "0.1.0"
+      "version": "0.1.1"
     }
   ]
 }
