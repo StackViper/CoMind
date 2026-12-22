@@ -218,6 +218,9 @@ enum ContextCmd {
         /// Only entries you authored.
         #[arg(long)]
         mine: bool,
+        /// The newest 50 entries as JSON, for scripts such as `comind-notify`.
+        #[arg(long)]
+        json: bool,
     },
     Delete {
         id: String,
@@ -367,7 +370,11 @@ async fn main() {
             project,
         } => commands::share(title, summary, &category, files, tags, project).await,
         Cmd::Context { command } => match command {
-            ContextCmd::List { project, mine } => commands::context_list(project, mine).await,
+            ContextCmd::List {
+                project,
+                mine,
+                json,
+            } => commands::context_list(project, mine, json).await,
             ContextCmd::Delete { id } => commands::context_delete(&id).await,
         },
         Cmd::AutoShare { mode, repo } => commands::auto_share(mode.as_deref(), repo),

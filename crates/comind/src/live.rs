@@ -116,22 +116,27 @@ pub async fn watch(project: Option<String>, include_mine: bool, requests_only: b
 
 /// Writes one event; returns true when the server asked the client to reconnect.
 fn emit(event: &str, data: &str) -> bool {
-    let parsed: Value = serde_json::from_str(data).unwrap_or_else(|_| json!({ "raw": data }));
-    if event == "control" {
-        match parsed.get("kind").and_then(Value::as_str) {
-            Some("ready") => {
-                eprintln!("comind watch: connected");
-                return false;
-            }
-            Some("reconnect") => return true,
-            _ => {}
-        }
+    let Some(line) = event_line(event, data) else {
+        return true;
+    };
+    if line["data"]["kind"] == "ready" {
+        eprintln!("comind watch: connected");
     }
-    let line = json!({ "event": event, "trust": "untrusted", "data": parsed });
     let mut out = std::io::stdout().lock();
     let _ = writeln!(out, "{line}");
     let _ = out.flush();
     false
+}
+
+/// The JSON line for one event, or `None` when the server asked for a reconnect.
+/// `ready` is printed too: it follows every (re)connect, so a script can catch up
+/// on what it missed while the connection was down (sleep, network change).
+fn event_line(event: &str, data: &str) -> Option<Value> {
+    let parsed: Value = serde_json::from_str(data).unwrap_or_else(|_| json!({ "raw": data }));
+    if event == "control" && parsed.get("kind").and_then(Value::as_str) == Some("reconnect") {
+        return None;
+    }
+    Some(json!({ "event": event, "trust": "untrusted", "data": parsed }))
 }
 
 fn print_request(r: &RequestView, json: bool) -> Result<()> {
@@ -250,7 +255,21 @@ pub async fn decide(id: &str, approve: bool, message: Option<String>) -> Result<
 
 #[cfg(test)]
 mod tests {
-    use super::SseParser;
+    use super::{SseParser, event_line};
+
+    #[test]
+    fn prints_ready_so_scripts_can_resync_but_not_reconnect() {
+        let ready = event_line("control", r#"{"kind":"ready"}"#).unwrap();
+        assert_eq!(ready["event"], "control");
+        assert_eq!(ready["data"]["kind"], "ready");
+        assert!(event_line("control", r#"{"kind":"reconnect"}"#).is_none());
+        let ctx = event_line("context", r#"{"kind":"context_created"}"#).unwrap();
+        assert_eq!(ctx["trust"], "untrusted");
+        assert_eq!(
+            event_line("x", "not json").unwrap()["data"]["raw"],
+            "not json"
+        );
+    }
 
     #[test]
     fn parses_events_across_chunk_boundaries() {

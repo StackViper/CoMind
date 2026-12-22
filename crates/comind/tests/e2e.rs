@@ -351,6 +351,15 @@ async fn jwt_acceptance_scenario(pool: PgPool) {
         "{text}"
     );
     assert!(!text.contains(&secret), "secret must never reach teammates");
+
+    // Scripts such as comind-notify list the newest entries as JSON.
+    let out = bob.run(&["context", "list", "--json"]).await;
+    let list: Value = serde_json::from_str(&out).expect("context list --json prints JSON");
+    let entry = &list["entries"][0];
+    assert_eq!(entry["title"], "JWT authentication middleware");
+    assert_eq!(entry["author"]["handle"], "alice");
+    assert_eq!(entry["project"]["slug"], "api");
+    assert!(!out.contains(&secret), "{out}");
     let (_, text) = call(
         &b,
         "ask_teammate",

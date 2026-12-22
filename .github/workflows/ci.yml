@@ -41,6 +41,7 @@ jobs:
       - name: Plugin files
         run: |
           sh -n plugin/scripts/comind
+          sh -n plugin/scripts/comind-notify
           for f in plugin/.claude-plugin/plugin.json plugin/.mcp.json plugin/hooks/hooks.json .claude-plugin/marketplace.json; do
             python3 -m json.tool "$f" > /dev/null
           done
